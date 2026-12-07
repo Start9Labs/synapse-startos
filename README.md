@@ -9,7 +9,7 @@
 > upstream documentation is accurate and fully applicable — see the
 > Documentation section of `instructions.md` for links.
 
-[Synapse](https://github.com/element-hq/synapse) is the reference Matrix homeserver. This package bundles its database and an admin dashboard, wires a TURN relay in when you install one, and can adopt an existing homeserver — identity, accounts and history — rather than only starting an empty one.
+[Synapse](https://github.com/element-hq/synapse) is the reference Matrix homeserver. This package bundles its database, an admin dashboard and, when switched on, the call server Element X needs; wires a TURN relay in for Element Classic calls when you install one; and can adopt an existing homeserver — identity, accounts and history — rather than only starting an empty one.
 
 - **Upstream repo:** <https://github.com/element-hq/synapse>
 - **Wrapper repo:** <https://github.com/Start9Labs/synapse-startos>
@@ -35,12 +35,12 @@
 
 ## Image and Container Runtime
 
-Three unmodified upstream images, plus one asset fetched at build time.
+Five unmodified upstream images, plus one asset fetched at build time.
 
-| Property      | Value                                                               |
-| ------------- | ------------------------------------------------------------------- |
-| Images        | `ghcr.io/element-hq/synapse`, `nginx` (alpine), `postgres` (alpine) |
-| Architectures | x86_64, aarch64                                                     |
+| Property      | Value                                                                                                                              |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Images        | `ghcr.io/element-hq/synapse`, `nginx` (alpine), `postgres` (alpine), `livekit/livekit-server`, `ghcr.io/element-hq/lk-jwt-service` |
+| Architectures | x86_64, aarch64                                                                                                                    |
 
 **The admin dashboard is not an image.** The Makefile downloads a pinned Ketesa release and verifies it against a committed SHA-256 before packing it as an asset; nginx then serves those static files. Downloads are cached by release tag, and changes to the Makefile refresh the download and extracted assets. A checksum mismatch fails the build rather than shipping an unverified dashboard.
 
@@ -52,19 +52,27 @@ Three unmodified upstream images, plus one asset fetched at build time.
 | `gen-config`         | Temporary; the install-time `synapse generate`                |
 | `pg-restore`         | Temporary; restores a staged import                           |
 | `coturn-secret-read` | Temporary; reads Coturn's shared secret through its own mount |
+| `livekit-sub`        | LiveKit, the call media server; only while calls are on       |
+| `lk-jwt-sub`         | lk-jwt-service, the call authorization service; likewise      |
 
 Three oneshots bracket the daemons: `chown` hands `/data` to Synapse's uid, `restore-import` replays a staged database dump, and `apply-admin-password` applies a queued password once the homeserver answers.
 
-**nginx is what the outside world reaches, not Synapse.** Both nginx server blocks are generated into the container's root filesystem at every start — so they track the current upload limit and cannot drift — and they serve the two `.well-known/matrix` documents Matrix federation and client discovery depend on. Synapse's own port is never published.
+**nginx is what the outside world reaches, not Synapse.** Its server blocks are generated into the container's root filesystem at every start — so they track the current upload limit and cannot drift — and they serve the two `.well-known/matrix` documents Matrix federation and client discovery depend on — the client one with `Access-Control-Allow-Origin: *`, so a browser client on another origin can read it. Synapse's own port is never published.
+
+**Element X calls run on two more daemons, started only while the Config action's Element X Calls is on.** Element X calls through Element Call, which needs a LiveKit SFU and an authorization service that turns a Matrix login into a LiveKit token:
+
+- **LiveKit** listens for signalling and its API on loopback 7880, reached only through nginx at `/livekit/sfu/` on the Homeserver interface's domain, and carries media on port 7881 — ICE over UDP and over TCP on the same number, published as the **Call Media** interface. It advertises one IPv4 and one IPv6 address in place of the container's: the Call Media interface's published public IPv4 when there is one, otherwise its LAN IPv4, plus a global IPv6 when the server has one. `room.auto_create` is off, so only the authorization service opens call rooms. Its config is rendered into the subcontainer's root filesystem at every start.
+- **lk-jwt-service** listens on loopback 8090, reached at `/livekit/jwt/` by clients and by Synapse, and runs as an appservice of this homeserver: Synapse forwards `/_matrix/client/*/rtc/livekit/*` to it after authenticating the caller, and it checks room membership before issuing a token. It also receives LiveKit's participant webhooks, so a caller whose app crashes is taken out of the call — on the VM test, about 80 seconds after the connection dropped. It keeps those pending leave events in memory, with no Redis, so one held across a restart of the service lapses to Element Call's own hour-long timer.
+- **lk-jwt-service only reaches LiveKit, and checks OpenID tokens, through the public URL it hands to clients** (`wss://<server name>/livekit/sfu`, and the federation API at `https://<server name>`). Rather than depend on the router looping the box's own public address back, its subcontainer resolves the server name to loopback, where nginx runs a third server block for that name on 443 with a certificate from StartOS, and the StartOS root CA is added to the image's trust store. Its client-server calls go straight to Synapse on 8008.
 
 ## Volume and Data Layout
 
 Two volumes.
 
-| Volume | Mount Point                      | Purpose                                                                                                                      |
-| ------ | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `main` | `/data` (synapse)                | `homeserver.yaml`, the signing key, `media_store/`, appservice registrations, `store.json`, and the import staging directory |
-| `db`   | `/var/lib/postgresql` (postgres) | The PostgreSQL data directory                                                                                                |
+| Volume | Mount Point                      | Purpose                                                                                                                                                                                  |
+| ------ | -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `main` | `/data` (synapse)                | `homeserver.yaml`, the signing key, `media_store/`, appservice registrations, the call authorization service's registration under `rtc/`, `store.json`, and the import staging directory |
+| `db`   | `/var/lib/postgresql` (postgres) | The PostgreSQL data directory                                                                                                                                                            |
 
 **The signing key on the `main` volume is the server's identity.** Losing it means other homeservers no longer recognise this one as the same server, and there is no way to regenerate it — federation history, room membership, and every user's identity are all tied to it.
 
@@ -72,21 +80,24 @@ Two volumes.
 
 ## File Models
 
-Five models. Only two are ordinary configuration; the rest exist for specific jobs.
+Six models. Only two are ordinary configuration; the rest exist for specific jobs.
 
-| File                     | Format | Modelled                | Written by                                    |
-| ------------------------ | ------ | ----------------------- | --------------------------------------------- |
-| `homeserver.yaml`        | YAML   | Yes — `FileHelper.yaml` | Install, every init, `main`, and most actions |
-| `homeserver.log.config`  | YAML   | Yes                     | Every init, and the Config action             |
-| `store.json`             | JSON   | Yes — `FileHelper.json` | Install, and several actions                  |
-| `appservices/<id>.yaml`  | YAML   | Yes, one per appservice | The appservice actions                        |
-| `import/homeserver.yaml` | YAML   | Read-only               | You, when staging an import                   |
+| File                      | Format | Modelled                | Written by                                    |
+| ------------------------- | ------ | ----------------------- | --------------------------------------------- |
+| `homeserver.yaml`         | YAML   | Yes — `FileHelper.yaml` | Install, every init, `main`, and most actions |
+| `homeserver.log.config`   | YAML   | Yes                     | Every init, and the Config action             |
+| `store.json`              | JSON   | Yes — `FileHelper.json` | Install, every init, and several actions      |
+| `appservices/<id>.yaml`   | YAML   | Yes, one per appservice | The appservice actions                        |
+| `rtc/lk-jwt-service.yaml` | YAML   | Yes                     | The first init that finds it missing          |
+| `import/homeserver.yaml`  | YAML   | Read-only               | You, when staging an import                   |
+
+`rtc/lk-jwt-service.yaml` is the call authorization service's appservice registration, read by Synapse and by the service itself, which takes only its two tokens from it. Its `url` is null, since the service wants no event traffic; its user namespace is a non-exclusive `.*`, because it keeps each caller's scheduled leave event alive on that caller's behalf; and it carries the MSC4502 membership scope and the MSC4512 `rtc/livekit` proxy prefix. It lives outside `appservices/`, so the App Services actions neither list nor delete it. LiveKit's API key and secret are in `store.json`, minted by the first init that lacks them.
 
 `import/homeserver.yaml` is read strictly: a file missing `server_name`, `macaroon_secret_key` or `form_secret` fails the import rather than defaulting one, since a fresh macaroon key would log out every user of the imported server. The error names the key at fault. An `old_signing_keys:` with nothing but comments beneath it, as `synapse generate` writes it, reads as no old keys.
 
 Within `homeserver.yaml`:
 
-**Enforced** — rewritten whenever the package writes: the whole database block (the bundled PostgreSQL on loopback), the listeners, the media store and pid paths, telemetry off, the key-server warning suppressed, and `log_config`.
+**Enforced** — rewritten whenever the package writes: the whole database block (the bundled PostgreSQL on loopback), the listeners, the media store and pid paths, telemetry off, the key-server warning suppressed, and `log_config`. With federation off the listener serves `client` and `openid` — the endpoint a service holding a client's OpenID token, such as the call authorization service, confirms the client against; `federation` already includes it.
 
 **The connection pool is sized, not inherited.** `cp_min`/`cp_max` are pinned to 5/10, matching the upstream playbook. Left unset they fall through to Twisted's own class defaults of 3/5, which is nothing Synapse chose — and since every query runs in that pool, it is the only threadpool a monolith has.
 
@@ -95,6 +106,20 @@ Within `homeserver.yaml`:
 **Generated once** — the signing key path, form secret, macaroon secret, and registration shared secret, all written by `synapse generate` at install or carried over by an import.
 
 **Derived** — `turn_uris` and `turn_shared_secret`, rendered by `main` from the Coturn dependency. Absent when Coturn has no public domain yet, which Synapse reads as "advertise no relay" rather than as an error. `ip_range_whitelist`, rendered by `main` as the container bridge gateway, so Synapse can post push notifications to a push gateway running in another package on this server (Element Web's); Synapse's own blocklist covers the whole private range and would otherwise drop them silently.
+
+**Derived while Element X Calls is on, and removed while it is off** — everything Element Call needs from the homeserver:
+
+| Key                                     | Value                                                                                                              | Why                                                                                                                                                             |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `matrix_rtc.transports`                 | `m.livekit` and `livekit`, both at `wss://<server name>/livekit/sfu`; `livekit` also carries `livekit_service_url` | Element X 26.11 reads only the `livekit` entry, and uses the authorization service URL on it; `m.livekit` is the stable form, whose tokens come through Synapse |
+| `experimental_features.msc4143_enabled` | `true`                                                                                                             | Serves `/_matrix/client/unstable/org.matrix.msc4143/rtc/transports`, the only transports path Element X and Element Call ask                                    |
+| `experimental_features.msc4512_enabled` | `true`                                                                                                             | Forwards `/rtc/livekit` requests to the authorization service                                                                                                   |
+| `experimental_features.msc4502_enabled` | `true`                                                                                                             | Lets the authorization service check that a caller is in the room                                                                                               |
+| `experimental_features.msc4075_enabled` | `true`                                                                                                             | Adds the push rules that make a call ring                                                                                                                       |
+| `max_event_delay_duration`              | `24h`                                                                                                              | Turns on delayed events, which take a crashed caller out of a call; delegated to the authorization service the delay is an hour                                 |
+| `rc_delayed_event_mgmt`                 | 1/s, burst 20                                                                                                      | Each participant refreshes its scheduled leave event every few seconds; Synapse's burst is 5                                                                    |
+| `rc_message`                            | at least 0.5/s, burst 30                                                                                           | Calls exchange encryption keys in bursts. A higher value is kept; Synapse's 0.2/10 is raised. Taken back out when calls go off, if it is exactly that floor     |
+| `app_service_config_files`              | plus `/data/rtc/lk-jwt-service.yaml`                                                                               | Registers the authorization service                                                                                                                             |
 
 **Sized to the machine** — `caches.cache_autotuning`, defaulted to a quarter of system RAM and clamped between 1 and 2 GiB. Synapse evicts on whole-process allocated memory rather than cache size, so the threshold has to clear real usage; the clamp keeps it from being unreachable on a large machine, where an uncapped fraction would mean the guard never fires at all.
 
@@ -115,7 +140,7 @@ Within `homeserver.yaml`:
 
 ## Dependencies
 
-One, optional, and only while you have switched TURN on.
+One, optional, and only while you have switched Element Classic Call Relay on. It serves Element Classic's peer-to-peer calls only; Element Call ignores the homeserver's TURN settings, and Element X calls go through the bundled LiveKit instead.
 
 | Dependency | Kind      | Health checks |
 | ---------- | --------- | ------------- |
@@ -127,14 +152,17 @@ The shared secret is read through a throwaway container that mounts only Coturn'
 
 ## Network Access and Interfaces
 
-Two interfaces, on separate hosts so they can carry separate domains.
+Two interfaces, on separate hosts so they can carry separate domains, and a third while Element X Calls is on.
 
-| Interface       | Id           | Type | Port | Description                     |
-| --------------- | ------------ | ---- | ---- | ------------------------------- |
-| Homeserver      | `homeserver` | api  | 80   | Your Matrix homeserver instance |
-| Admin Dashboard | `admin`      | ui   | 8080 | The synapse-admin web dashboard |
+| Interface       | Id           | Type | Port              | Description                              |
+| --------------- | ------------ | ---- | ----------------- | ---------------------------------------- |
+| Homeserver      | `homeserver` | api  | 80                | Your Matrix homeserver instance          |
+| Admin Dashboard | `admin`      | ui   | 8080              | The synapse-admin web dashboard          |
+| Call Media      | `rtc-media`  | api  | 7881, UDP and TCP | LiveKit's media; only while calls are on |
 
-Neither is masked.
+None is masked.
+
+**Call Media is a raw port, published as it is**: WebRTC media is encrypted end to end, and ICE over UDP and over TCP share the number, so one router forward covers both. Its public IPv4 is off until you enable it, which is what lets calls reach anyone off your LAN; StartOS's reachability check is a TCP connect, so it says nothing about UDP. Call signalling and token requests need no interface of their own: they ride the Homeserver interface's domain at `/livekit/sfu/` and `/livekit/jwt/`.
 
 **The homeserver interface is the one that matters for federation**, and the domain you attach to it has to match the server name you chose — that pairing is what other homeservers verify. The `.well-known/matrix/server` and `.well-known/matrix/client` documents are served from it automatically.
 
@@ -176,11 +204,11 @@ Both run only while the service is stopped, and both are effectively one-time.
 
 Seven forms over `homeserver.yaml`, all available whether or not the service is running, all applied by the restart they trigger.
 
-- **Config** holds what is left once the rest were split out: call relay, presence, link previews, notification content, admin contact and log level. Log Level controls Synapse's loggers; new installs default to Warning, and existing log levels are retained. nginx access logging is disabled on both interfaces, so Info records each request through Synapse rather than duplicating it through nginx. PostgreSQL checkpoint logging is disabled. nginx errors and other database diagnostics remain independent of Synapse's Log Level.
-- **Federation** governs which other homeservers yours will talk to — the on/off switch, the domain whitelist, and large-room protection. Turning federation off rewrites the listener resources rather than a flag, which is why this action and Config both write `listeners`.
+- **Config** holds what is left once the rest were split out: Element X calls, the Element Classic call relay, presence, link previews, notification content, admin contact and log level. **Element X Calls**, off by default, starts LiveKit and lk-jwt-service, exports the Call Media interface and renders the call settings in `homeserver.yaml`; switching it off undoes all three. **Element Classic Call Relay** is the Coturn toggle, unchanged apart from its name. Log Level controls Synapse's loggers, and LiveKit and lk-jwt-service log at the same level; new installs default to Warning, and existing log levels are retained. nginx access logging is disabled on both interfaces, so Info records each request through Synapse rather than duplicating it through nginx. PostgreSQL checkpoint logging is disabled. nginx errors and other database diagnostics remain independent of Synapse's Log Level.
+- **Federation** governs which other homeservers yours will talk to — the on/off switch, the domain whitelist, and large-room protection. Turning federation off rewrites the listener resources rather than a flag — to `client` and `openid`, so an OpenID token can still be checked — which is why this action and Config both write `listeners`.
 - **Media** governs files: upload limit, the largest image that still gets a thumbnail, which thumbnail sizes are prepared, and how long other servers' media is kept. Three of its defaults depart from Synapse's — see [File Models](#file-models).
 - **Registration** governs whether new accounts can be created, which rooms they land in, and whether guests may look around.
-- **Rate Limits** tunes Synapse's throttles, including `rc_profile` for profile lookups. Normal and Relaxed leave that limit to Synapse; Custom reads and writes its sustained rate and burst. Its Custom preset also carries `remote_media_download_per_second` and its burst — bytes rather than counts, and applied per requester, so they throttle one person's media fetching without touching anyone else's.
+- **Rate Limits** tunes Synapse's throttles, including `rc_profile` for profile lookups. Normal and Relaxed leave that limit to Synapse; Custom reads and writes its sustained rate and burst. Its Custom preset also carries `remote_media_download_per_second` and its burst — bytes rather than counts, and applied per requester, so they throttle one person's media fetching without touching anyone else's. While Element X Calls is on, `main` holds Sending Messages at no less than 0.5/s with a burst of 30 whichever preset is chosen; that floor on its own still reads as Normal.
 - **Discoverability** controls how visible the server and its rooms are to the wider network. Public writes an allow-all `room_list_publication_rules` rule so room moderators can publish rooms; Private writes a deny-all rule; Normal removes the key, leaving Synapse's default of denying new publications. Custom exposes **Allow Publishing to the Room List** and replaces any per-user or per-room publication policy with one allow-all or deny-all rule on save. Its toggle is on only for the package's allow-all rule; other policies display as off. **Allow Searching the Room List** governs the whole list: disabling it returns an empty directory and blocks publishing, even when publication rules allow it. In Custom, **Only Share Profiles Within Shared Rooms** requires **Require Sign-in to View Profiles**; the action rejects the invalid combination before writing configuration.
 - **Email/SMTP** takes StartOS's system SMTP, your own server, or disabled. Email notifications and transport security are enforced on where the rest of that block is yours. The selected connection security sets `email.force_tls`: TLS uses implicit TLS; STARTTLS upgrades the SMTP connection.
 
@@ -191,6 +219,7 @@ Appservices are how bridges and bots attach to a homeserver. Each is a registrat
 - **The URL is optional.** Left empty, the registration carries `url: null` and Synapse pushes the appservice nothing — right for a bot that only sends with its token. IDs are letters, digits, dots, dashes and underscores, since each names a file under `appservices/`.
 - **Deleting one revokes that bridge's access**; the bridge stops working until it is registered again. The form preselects no appservice.
 - **These are also driven by other packages.** A dependent calls this package's exported helper, which mounts Synapse's volume read-only, compares the tokens, and raises a `critical` Register Appservice task here when they do not match. So a Register Appservice task you did not create yourself is a bridge asking to be connected.
+- **The call authorization service's registration is not one of them.** It lives under `rtc/`, so these actions neither list nor delete it.
 
 ## Tasks
 
@@ -217,6 +246,16 @@ Four checks, and the chain is strict — each daemon waits on the one before it.
 
 A service stuck starting is waiting further down the chain than the check you are reading — nginx waits on Synapse and on the queued-password oneshot, and Synapse waits on the database and on any pending import.
 
+Three more while Element X Calls is on, independent of that chain:
+
+| Check               | Displayed            | Method                                                      |
+| ------------------- | -------------------- | ----------------------------------------------------------- |
+| `livekit`           | "Call Media Server"  | LiveKit's `/` on loopback 7880, which answers once it is up |
+| `lk-jwt`            | "Call Authorization" | lk-jwt-service's `/healthz`; waits on `livekit`             |
+| `rtc-media-address` | "Call Media Address" | Whether the Call Media interface has a public IPv4 enabled  |
+
+**Call Media Address fails while the homeserver is public and Call Media is not**: calls then connect for people on your LAN only. It is a statement about what LiveKit advertises, not a reachability test — a published address whose port the router does not forward, for UDP as well as TCP, still passes.
+
 A homeserver that is green but not federating is almost always the server name and the attached domain disagreeing, or the `.well-known` documents not being reachable at the domain other servers look them up on. Neither shows up as a failed check here.
 
 ## Backups and Restore
@@ -224,7 +263,7 @@ A homeserver that is green but not federating is almost always the server name a
 Mixed, with one deliberate exclusion.
 
 - **`db` is dumped, not copied** — a logical `pg_dump`, authenticating with the password out of `homeserver.yaml`.
-- **`main` is copied wholesale except `import/`** — so the signing key, `homeserver.yaml`, the media store, appservice registrations and `store.json` all come back.
+- **`main` is copied wholesale except `import/`** — so the signing key, `homeserver.yaml`, the media store, appservice registrations, the call authorization service's registration and `store.json`, with LiveKit's API key, all come back.
 - **`import/` is excluded on purpose.** A staged migration is input to the import action, not homeserver data, and its dump is the size of the whole database — leaving it in would grow every backup until you cleared the directory out by hand.
 
 **This backup contains the signing key**, which is the server's identity — treat it accordingly. Restore is complete: users, rooms, history and media all return, and clients keep working because the identity is unchanged.
@@ -239,7 +278,11 @@ Mixed, with one deliberate exclusion.
 6. **The admin dashboard is a pinned, checksummed static build**, not an upstream image, and it updates only when this package does.
 7. **TURN is advertised only when Coturn has a public domain.** Until then no relay is offered, and nothing reports that as an error.
 8. **The Coturn dependency declares no health check**, so a Coturn that is up but not yet publicly reachable will not block Synapse.
-9. **The nginx configuration is regenerated every start** and is not editable.
+9. **The nginx configuration is regenerated every start** and is not editable. So is LiveKit's.
+10. **Element X calls carry no TURN relay.** Media goes from each client straight to LiveKit's one forwarded port, over UDP or, failing that, TCP — which works from home networks and mobile data, but not from a network that lets out nothing but HTTPS. Coturn does not fill that gap: it serves Element Classic only.
+11. **Calls over the internet need a public IPv4 that forwards 7881, UDP and TCP, to the server.** Behind carrier-grade NAT the home router cannot provide one; a StartTunnel gateway can, since its IPv4 forwards cover both protocols — enable Call Media's public IPv4 on that gateway instead, and open the port in the VPS provider's own firewall if it has one. A published address whose port is not forwarded for both protocols still passes the Call Media Address check.
+12. **LiveKit advertises one IPv4.** With a public IPv4 published, that is the one, and clients on your own LAN reach it through the router's loopback (NAT hairpinning), which most routers do; without one, it is the LAN address and calls stay on the LAN.
+13. **Element X and Element Classic cannot call each other.** Element X uses Element Call only; Element Classic's one-to-one calls are peer-to-peer.
 
 ---
 
@@ -247,35 +290,40 @@ Mixed, with one deliberate exclusion.
 
 ```yaml
 package_id: synapse
-image: ghcr.io/element-hq/synapse # plus nginx and postgres
+image: ghcr.io/element-hq/synapse # plus nginx, postgres, livekit/livekit-server and ghcr.io/element-hq/lk-jwt-service
 architectures:
   - x86_64
   - aarch64
 subcontainers:
   - synapse-sub # the homeserver; the one to attach to
   - postgres-sub # bundled database, loopback only
-  - nginx # serves both interfaces, proxies the Matrix API
+  - nginx # serves both interfaces, proxies the Matrix API and the call backend
   - gen-config # temporary; install-time synapse generate
   - pg-restore # temporary; restores a staged import
   - coturn-secret-read # temporary; reads Coturn's shared secret
+  - livekit-sub # call media server; only while Element X Calls is on
+  - lk-jwt-sub # call authorization service; only while Element X Calls is on
 volumes:
   main: /data (synapse)
   db: /var/lib/postgresql (postgres)
 file_models:
   - /data/homeserver.yaml
   - /data/homeserver.log.config
-  - /data/store.json
+  - /data/store.json # also LiveKit's API key and secret
   - /data/appservices/<id>.yaml
+  - /data/rtc/lk-jwt-service.yaml # call authorization service's appservice registration
 startos_managed_env_vars:
   - SYNAPSE_SERVER_NAME # gen-config only
   - SYNAPSE_REPORT_STATS # gen-config only
   - SYNAPSE_CONFIG_DIR # gen-config only
   - PGPASSWORD # pg-restore only
+  - LIVEKIT_* # lk-jwt-sub only
 dependencies:
-  - coturn # optional, running, no health checks; only while TURN is on
+  - coturn # optional, running, no health checks; only while Element Classic Call Relay is on
 interfaces:
-  homeserver: { type: api, port: 80 }
+  homeserver: { type: api, port: 80 } # also /livekit/sfu/ and /livekit/jwt/ while calls are on
   admin: { type: ui, port: 8080 }
+  rtc-media: { type: api, port: 7881, protocols: [udp, tcp] } # only while Element X Calls is on
 actions:
   - set-server-name # Setup; only-stopped, hidden (surfaced by its task); refuses a different name once set
   - import-homeserver # Setup; only-stopped, self-hiding once claimed
@@ -300,4 +348,7 @@ health_checks:
   - synapse # displayed "Homeserver"
   - nginx # hidden
   - admin-interface # displayed "Admin Dashboard"
+  - livekit # displayed "Call Media Server"; only while Element X Calls is on
+  - lk-jwt # displayed "Call Authorization"; likewise
+  - rtc-media-address # displayed "Call Media Address"; likewise
 ```

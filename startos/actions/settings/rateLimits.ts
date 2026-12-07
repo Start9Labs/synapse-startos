@@ -2,8 +2,10 @@ import {
   homeserverYaml,
   upstreamDefaults,
 } from '../../fileModels/homeserver.yml'
+import { storeJson } from '../../fileModels/store.json'
 import { i18n } from '../../i18n'
 import { sdk } from '../../sdk'
+import { isCallsMessageFloor, stockRcMessage } from '../../utils'
 
 const { InputSpec, Value, Variants } = sdk
 
@@ -25,7 +27,7 @@ const mediaRelaxed = { per_second: 1024, burst_count: 500 }
 // `Normal` writes none of these — it clears the keys so upstream applies —
 // but Custom pre-fills from them, so they have to be right.
 const upstream = {
-  rc_message: { per_second: 0.2, burst_count: 10 },
+  rc_message: stockRcMessage,
   rc_profile: { per_second: 1, burst_count: 500 },
   rc_registration: { per_second: 0.17, burst_count: 3 },
   rc_joins: {
@@ -87,7 +89,7 @@ export const inputSpec = InputSpec.of({
     name: i18n('Rate Limits'),
     default: 'normal',
     description: i18n(
-      "Synapse slows down anyone who sends, joins, invites or signs in too quickly. Bots and bulk operations hit the stock limits almost immediately.\n- Normal: Synapse's stock limits, which suit a server open to strangers\n- Relaxed: looser limits on sending messages, joining rooms and downloading files from other servers, for a private server among people you know\n- Custom: set any of them yourself, starting from Synapse's own values",
+      "Synapse slows down anyone who sends, joins, invites or signs in too quickly. Bots and bulk operations hit the stock limits almost immediately.\n- Normal: Synapse's stock limits, which suit a server open to strangers\n- Relaxed: looser limits on sending messages, joining rooms and downloading files from other servers, for a private server among people you know\n- Custom: set any of them yourself, starting from Synapse's own values\n\nWhile Element X Calls is on, Sending Messages is never held below 0.5 per second with a burst of 30, whichever you pick: calls exchange encryption keys in bursts.",
     ),
     variants: Variants.of({
       normal: { name: i18n('Normal'), spec: InputSpec.of({}) },
@@ -197,9 +199,15 @@ export const rateLimits = sdk.Action.withInput(
   async () => {
     const yaml = await homeserverYaml.read().once()
     if (!yaml) return {}
+    const calls = (await storeJson.read((s) => s.calls).once()) ?? false
 
+    // The floor calls hold Sending Messages at is not an override the user
+    // made, so on its own it still reads as Normal.
+    const rc_message =
+      calls && isCallsMessageFloor(yaml.rc_message)
+        ? undefined
+        : yaml.rc_message
     const {
-      rc_message,
       rc_profile,
       rc_registration,
       rc_joins,

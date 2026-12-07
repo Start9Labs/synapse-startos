@@ -6,6 +6,14 @@ const shape = z.looseObject({
   adminUsername: z.string().catch('admin').default('admin'),
   pendingAdminPassword: z.string().nullable().catch(null).default(null),
   turn: z.boolean().catch(false).default(false),
+  // Element X calls: the bundled LiveKit server and its authorization
+  // service. Off until switched on in the Config action.
+  calls: z.boolean().catch(false).default(false),
+  // LiveKit's API key pair, minted by init on the first start that lacks it.
+  // The authorization service signs call tokens with it and LiveKit verifies
+  // them, so both read it from here.
+  livekitKey: z.string().optional().catch(undefined),
+  livekitSecret: z.string().optional().catch(undefined),
   // Set by the import action, consumed by the restore-import oneshot on the
   // next start — pg_restore needs the Postgres daemon the action can't run.
   pendingImport: z.boolean().catch(false).default(false),

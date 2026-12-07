@@ -60,7 +60,7 @@ const dbDefault = {
 }
 const resourceDefault = {
   compress: false,
-  names: ['client'] as ('client' | 'federation')[],
+  names: ['client'] as ('client' | 'federation' | 'openid')[],
 }
 const listenerDefault = {
   bind_addresses: ['::1', '127.0.0.1'],
@@ -91,8 +91,10 @@ const dbShape = z
 const resourceShape = z
   .looseObject({
     compress: z.boolean().catch(resourceDefault.compress),
+    // `openid` is what lets the call authorization service confirm who a
+    // caller is while federation is off; `federation` already includes it.
     names: z
-      .array(z.enum(['client', 'federation']))
+      .array(z.enum(['client', 'federation', 'openid']))
       .catch(resourceDefault.names),
   })
   .catch(resourceDefault)
@@ -111,6 +113,15 @@ const experimentalShape = z
     msc4028_push_encrypted_events: z.boolean().catch(true),
     msc2409_to_device_messages_enabled: z.boolean().catch(true),
     msc3202_transaction_extensions: z.boolean().catch(true),
+    // Rendered by `main` while calls are on, removed while they are off:
+    // msc4143 serves the unstable transports endpoint Element X asks,
+    // msc4512 forwards `/rtc/livekit` requests to the call authorization
+    // service, msc4502 lets that service check room membership, and msc4075
+    // adds the push rules that make a call ring.
+    msc4143_enabled: z.boolean().optional().catch(undefined),
+    msc4502_enabled: z.boolean().optional().catch(undefined),
+    msc4512_enabled: z.boolean().optional().catch(undefined),
+    msc4075_enabled: z.boolean().optional().catch(undefined),
   })
   .catch(experimentalDefault)
 
@@ -250,6 +261,24 @@ const shape = z.looseObject({
   turn_shared_secret: z.string().optional().catch(undefined),
   turn_allow_guests: z.boolean().optional().catch(undefined),
   ip_range_whitelist: z.array(z.string()).optional().catch(undefined),
+  // Rendered by `main` while calls are on and removed while they are off: the
+  // call backend clients discover, how long a client may schedule its own
+  // leave event for when it drops out of a call, and the throttle on keeping
+  // that scheduled event alive.
+  matrix_rtc: z
+    .looseObject({
+      transports: z.array(
+        z.looseObject({
+          type: z.string(),
+          url: z.string().optional(),
+          livekit_service_url: z.string().optional(),
+        }),
+      ),
+    })
+    .optional()
+    .catch(undefined),
+  max_event_delay_duration: z.string().optional().catch(undefined),
+  rc_delayed_event_mgmt: rateShape,
   enable_registration: z.boolean().catch(false),
   // Synapse refuses to start with registration on and no verification of any
   // kind, so this tracks the registration mode rather than sitting permanently

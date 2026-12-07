@@ -1,7 +1,14 @@
 import { T } from '@start9labs/start-sdk'
+import { storeJson } from './fileModels/store.json'
 import { i18n } from './i18n'
 import { sdk } from './sdk'
-import { nginxPort, adminPort } from './utils'
+import {
+  adminPort,
+  nginxPort,
+  rtcMediaHostId,
+  rtcMediaInterfaceId,
+  rtcMediaPort,
+} from './utils'
 
 // Host ids (the sdk.MultiHost.of groups) — distinct from the interface ids
 // exported on them. The `homeserver` interface lives on host `main`; the admin
@@ -48,7 +55,39 @@ export const setInterfaces = sdk.setupInterfaces(async ({ effects }) => {
   })
   const adminReceipt = await adminMultiOrigin.export([admin])
 
-  return [homeserverReceipt, adminReceipt]
+  // ** call media **
+  // Exported only while calls are on, so a server that never uses them shows
+  // no port to forward. WebRTC media is encrypted end to end (DTLS-SRTP), so
+  // the port is published as it is; ICE over UDP and over TCP share it.
+  const calls = (await storeJson.read((s) => s.calls).const(effects)) ?? false
+  if (!calls) return [homeserverReceipt, adminReceipt]
+
+  const rtcMediaOrigin = await sdk.MultiHost.of(
+    effects,
+    rtcMediaHostId,
+  ).bindPort(rtcMediaPort, {
+    protocol: null,
+    preferredExternalPort: rtcMediaPort,
+    secure: { ssl: false },
+    addSsl: null,
+  })
+  const rtcMediaReceipt = await rtcMediaOrigin.export([
+    sdk.createInterface(effects, {
+      name: i18n('Call Media'),
+      id: rtcMediaInterfaceId,
+      description: i18n(
+        'Audio and video for Element X calls, over UDP and TCP on the same port',
+      ),
+      type: 'api',
+      masked: false,
+      schemeOverride: null,
+      username: null,
+      path: '',
+      query: {},
+    }),
+  ])
+
+  return [homeserverReceipt, adminReceipt, rtcMediaReceipt]
 })
 
 /** The domains the user has added to the Homeserver interface. */
