@@ -5,6 +5,7 @@ import {
 import { homeserverYaml } from '../../fileModels/homeserver.yml'
 import { storeJson } from '../../fileModels/store.json'
 import { i18n } from '../../i18n'
+import { retryCallMediaPort } from '../../interfaces'
 import { sdk } from '../../sdk'
 import { rtcMediaPort } from '../../utils'
 
@@ -114,6 +115,9 @@ export const config = sdk.Action.withInput(
 
   // the execution function
   async ({ effects, input }) => {
+    if (input.calls && !(await storeJson.read((s) => s.calls).once())) {
+      await retryCallMediaPort(effects)
+    }
     await storeJson.merge(effects, { calls: input.calls, turn: input.turn })
     await homeserverLogConfig.merge(effects, {
       root: { level: input.log_level },

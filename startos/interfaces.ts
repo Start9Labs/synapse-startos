@@ -18,6 +18,21 @@ export const homeserverInterfaceId = 'homeserver'
 export const adminHostId = 'admin'
 export const adminInterfaceId = 'admin'
 
+const callMediaAssignedPort = async (effects: T.Effects) =>
+  (
+    await sdk.getServicePortForward(effects, {
+      hostId: rtcMediaHostId,
+      internalPort: rtcMediaPort,
+    })
+  )?.assignedPort ?? null
+
+// Retrying keeps a valid assignment and its address choices.
+export async function retryCallMediaPort(effects: T.Effects) {
+  const assigned = await callMediaAssignedPort(effects)
+  if (assigned === null || assigned === rtcMediaPort) return
+  await sdk.MultiHost.of(effects, rtcMediaHostId).retirePort(rtcMediaPort)
+}
+
 export const setInterfaces = sdk.setupInterfaces(async ({ effects }) => {
   // ** homeserver **
   const homeserverMulti = sdk.MultiHost.of(effects, homeserverHostId)
@@ -54,13 +69,11 @@ export const setInterfaces = sdk.setupInterfaces(async ({ effects }) => {
     query: {},
   })
   const adminReceipt = await adminMultiOrigin.export([admin])
+  const receipts = [homeserverReceipt, adminReceipt]
 
   // ** call media **
-  // Exported only while calls are on, so a server that never uses them shows
-  // no port to forward. WebRTC media is encrypted end to end (DTLS-SRTP), so
-  // the port is published as it is; ICE over UDP and over TCP share it.
   const calls = (await storeJson.read((s) => s.calls).const(effects)) ?? false
-  if (!calls) return [homeserverReceipt, adminReceipt]
+  if (!calls) return receipts
 
   const rtcMediaOrigin = await sdk.MultiHost.of(
     effects,
@@ -71,6 +84,8 @@ export const setInterfaces = sdk.setupInterfaces(async ({ effects }) => {
     secure: { ssl: false },
     addSsl: null,
   })
+  if ((await callMediaAssignedPort(effects)) !== rtcMediaPort) return receipts
+
   const rtcMediaReceipt = await rtcMediaOrigin.export([
     sdk.createInterface(effects, {
       name: i18n('Call Media'),
@@ -87,7 +102,7 @@ export const setInterfaces = sdk.setupInterfaces(async ({ effects }) => {
     }),
   ])
 
-  return [homeserverReceipt, adminReceipt, rtcMediaReceipt]
+  return [...receipts, rtcMediaReceipt]
 })
 
 /** The domains the user has added to the Homeserver interface. */

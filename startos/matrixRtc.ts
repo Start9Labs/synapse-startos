@@ -247,16 +247,16 @@ function callsHealth(effects: T.Effects, media: CallMedia | null) {
           const status = await probe()
           if (status.result !== 'success') return status
         }
-        if (media?.port && media.port !== rtcMediaPort) {
+        if (!media || media.port !== rtcMediaPort) {
           return {
             result: 'failure' as const,
             message: i18n(
-              'Call Media needs port ${required} on StartOS, not the assigned port ${assigned}.',
-              { assigned: String(media.port), required: String(rtcMediaPort) },
+              'Free port ${port} on StartOS, then turn Element X Calls off and on in Config.',
+              { port: String(rtcMediaPort) },
             ),
           }
         }
-        if (!media || (!media.v4 && !media.v6)) {
+        if (!media.v4 && !media.v6) {
           return {
             result: 'failure' as const,
             message: i18n(

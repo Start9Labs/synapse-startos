@@ -158,11 +158,11 @@ Two interfaces, on separate hosts so they can carry separate domains, and a thir
 | --------------- | ------------ | ---- | ----------------- | ---------------------------------------- |
 | Homeserver      | `homeserver` | api  | 80                | Your Matrix homeserver instance          |
 | Admin Dashboard | `admin`      | ui   | 8080              | The synapse-admin web dashboard          |
-| Call Media      | `rtc-media`  | api  | 7881, UDP and TCP | LiveKit's media; only while calls are on |
+| Call Media      | `rtc-media`  | api  | 7881, UDP and TCP | LiveKit's media; only while calls are on and port 7881 is assigned |
 
 None is masked.
 
-**Call Media requires port-preserving forwarding on 7881** for both TCP and UDP. Reserve 7881 for Call Media before enabling calls. If StartOS assigns another port, the Element X Calls check reports that assignment as incompatible. The public IPv4 address is off until enabled; the interface can also publish a global IPv6 address. StartOS's reachability check only tests TCP. Call signalling and token requests ride the Homeserver interface's domain at `/livekit/sfu/` and `/livekit/jwt/`.
+**Call Media requires port-preserving forwarding on 7881** for both TCP and UDP. If StartOS cannot assign 7881, the interface is not exported and the Element X Calls check reports the conflict. Free 7881, then turn Element X Calls off and back on. Enabling calls retries a fallback assignment but keeps a valid assignment and its address choices. The public IPv4 address is off until enabled; the interface can also publish a global IPv6 address. StartOS's reachability check only tests TCP. Call signalling and token requests ride the Homeserver interface's domain at `/livekit/sfu/` and `/livekit/jwt/`.
 
 **The homeserver interface is the one that matters for federation**, and the domain you attach to it has to match the server name you chose — that pairing is what other homeservers verify. The `.well-known/matrix/server` and `.well-known/matrix/client` documents are served from it automatically.
 
@@ -263,7 +263,7 @@ A homeserver that is green but not federating is almost always the server name a
 Mixed, with one deliberate exclusion.
 
 - **`db` is dumped, not copied** — a logical `pg_dump`, authenticating with the password out of `homeserver.yaml`.
-- **Restore re-runs `initdb` with `--locale=C`.** Restore builds a fresh cluster and does not see the `POSTGRES_INITDB_ARGS` the postgres daemon gets, so `backups.ts` repeats the locale. Without it the cluster takes the image's `en_US.utf8`, and Synapse refuses the database (`IncorrectDatabaseSetup: incorrect collation`). A restore runs the s9pk stored in the backup, so backups made before 1.166.0:1 still restore broken; recover by recreating the database with `LC_COLLATE 'C' LC_CTYPE 'C'` from `template0` and piping `pg_dump -Fc synapse` into it with `pg_restore`, then swapping names.
+- **Fresh installs and restores both initialize PostgreSQL with UTF-8 and the C locale.** A restore runs the s9pk stored in the backup, so make a new backup after upgrading to 1.166.0:1. If an older backup restores with `incorrect collation`, keep Synapse stopped and restore a logical dump into a UTF-8 database created from `template0` with `LC_COLLATE 'C' LC_CTYPE 'C'` and the same owner. Keep the original database until the recovered homeserver is verified.
 - **`main` is copied wholesale except `import/`** — so the signing key, `homeserver.yaml`, the media store, appservice registrations, the call authorization service's registration and `store.json`, with LiveKit's API key, all come back.
 - **`import/` is excluded on purpose.** A staged migration is input to the import action, not homeserver data, and its dump is the size of the whole database — leaving it in would grow every backup until you cleared the directory out by hand.
 

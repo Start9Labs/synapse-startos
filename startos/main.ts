@@ -27,6 +27,8 @@ import {
   mountpoint,
   nginxPort,
   postgresDb,
+  postgresInitdbArgs,
+  postgresMountpoint,
   postgresUser,
   psql,
   sqlLiteral,
@@ -309,7 +311,7 @@ server {
     sdk.Mounts.of().mountVolume({
       volumeId: 'db',
       subpath: null,
-      mountpoint: '/var/lib/postgresql',
+      mountpoint: postgresMountpoint,
       readonly: false,
     }),
     'postgres-sub',
@@ -342,7 +344,7 @@ server {
           POSTGRES_USER: postgresUser,
           POSTGRES_PASSWORD: config.database.args.password,
           POSTGRES_DB: postgresDb,
-          POSTGRES_INITDB_ARGS: '--encoding=UTF8 --locale=C',
+          POSTGRES_INITDB_ARGS: postgresInitdbArgs.join(' '),
         },
       },
       ready: {

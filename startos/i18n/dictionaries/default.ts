@@ -209,7 +209,7 @@ const dict = {
   'Calls advertise a public address on the Call Media interface.': 242,
   'Calls reach only your local network. For calls over the internet, enable a public IPv4 address on the "Call Media" interface and forward port ${port}, TCP and UDP.': 243,
   'No public address is advertised. Calls reach only your local network.': 244,
-  'Call Media needs port ${required} on StartOS, not the assigned port ${assigned}.': 245,
+  'Free port ${port} on StartOS, then turn Element X Calls off and on in Config.': 245,
   'Enable an IPv4 or global IPv6 address on the Call Media interface.': 246,
 } as const
 

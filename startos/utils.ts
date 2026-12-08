@@ -63,6 +63,9 @@ export const nginxPort = 80
 export const adminPort = 8080
 export const postgresUser = 'synapse' as const
 export const postgresDb = 'synapse' as const
+export const postgresMountpoint = '/var/lib/postgresql'
+// Fresh and restored databases use the C locale Synapse accepts.
+export const postgresInitdbArgs = ['--encoding=UTF8', '--locale=C'] as const
 
 export const psql = (
   effects: T.Effects,

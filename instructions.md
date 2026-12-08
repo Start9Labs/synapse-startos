@@ -10,7 +10,7 @@
 - A **Matrix homeserver** (Synapse) exposed as the **Homeserver** interface — the endpoint your Matrix client connects to.
 - An **Admin Dashboard** interface running Ketesa (a Synapse-admin variant) for managing users, rooms, and federation.
 - A bundled PostgreSQL sidecar; you do not configure a database.
-- A call server for voice and video calls in Element X, switched on from the **Config** action. Turning it on adds a **Call Media** interface.
+- A call server for voice and video calls in Element X, switched on from the **Config** action. Turning it on adds a **Call Media** interface when port 7881 is available.
 
 ## Getting set up
 
@@ -144,7 +144,7 @@ If a large room is already slowing your server down, delete it from the **Rooms*
 
 Element X and Element Classic make calls in different ways, and cannot call each other. Set up the one your users have — or both.
 
-**Element X** — one-to-one and group calls go through a call server that runs alongside Synapse. Turn on **Element X Calls** in the **Config** action. Keep port **7881** free on StartOS before turning calls on. **Call Media** needs that exact port, even for calls on your local network. For calls with anyone elsewhere, such as on mobile data:
+**Element X** — one-to-one and group calls go through a call server that runs alongside Synapse. Turn on **Element X Calls** in the **Config** action. **Call Media** needs port **7881** on StartOS, even for calls on your local network. If the interface does not appear because the port is taken, free 7881, then turn **Element X Calls** off and back on. For calls with anyone elsewhere, such as on mobile data:
 
 1. Open **Call Media** and enable its public IPv4 address.
 2. Forward port **7881** to port **7881** on your server, for both **TCP and UDP**. StartOS's port check only tests TCP, so it can report the port open while UDP is still blocked.
@@ -213,4 +213,4 @@ Matrix end-to-end encryption keys live on your devices. If you sign out everywhe
 - **Set up cross-signing** so device-to-device verification carries across all your sessions.
 - **Set up Secure Backup** — your client encrypts your room keys and stores them on your Synapse server, unlocked with a Security Key or Security Phrase that you must save somewhere safe.
 
-Your encrypted message history lives on the server; StartOS backups of the Synapse package include it along with media, keys, and configuration. Backups made before version 1.166.0:1 restore a database Synapse cannot open, so make a fresh backup after updating.
+Your encrypted message history lives on the server; StartOS backups of the Synapse package include it along with media, keys, and configuration. Make a fresh backup after updating to version 1.166.0:1. Older backups keep their original restore code, which can leave the restored homeserver unable to start.
