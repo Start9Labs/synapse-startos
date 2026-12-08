@@ -52,5 +52,5 @@ The container-port change Ketesa made at v53 (80 → 8080) does not apply here, 
 ### LiveKit and lk-jwt-service
 
 - Update each image's `dockerTag` in `startos/manifest/index.ts`, after confirming the tag resolves for both architectures.
-- LiveKit refuses to start on a config key it does not know. Read its changelog for renamed or removed keys and check them against `renderLivekitConfig` in `startos/utils.ts`.
-- lk-jwt-service is configured through the `LIVEKIT_*` environment of the `lk-jwt` daemon in `startos/main.ts`. Read its release notes for renamed variables, and for changes to the appservice registration it expects, which init writes to `rtc/lk-jwt-service.yaml`.
+- LiveKit refuses to start on a config key it does not know. Read its changelog for renamed or removed keys and check them against `renderLivekitConfig` in `startos/matrixRtc.ts`.
+- lk-jwt-service is configured through the `LIVEKIT_*` environment in `startos/matrixRtc.ts`. Read its release notes for renamed variables and changes to the appservice registration it expects, which init writes to `rtc/lk-jwt-service.yaml`.

@@ -1,5 +1,8 @@
 import { IMPOSSIBLE, VersionInfo } from '@start9labs/start-sdk'
-import { homeserverYaml } from '../fileModels/homeserver.yml'
+import {
+  clientResourceNames,
+  homeserverYaml,
+} from '../fileModels/homeserver.yml'
 
 export const current = VersionInfo.of({
   version: '1.166.0:1',
@@ -27,25 +30,29 @@ export const current = VersionInfo.of({
   },
   migrations: {
     up: async ({ effects }) => {
-      // Earlier releases served only `client` while federation was off,
-      // which left nothing to confirm a caller's OpenID token against. The
-      // Federation action now keeps `openid` alongside it.
-      const listeners = await homeserverYaml.read((h) => h.listeners).once()
-      if (!listeners) return
-      let changed = false
-      for (const listener of listeners) {
-        for (const resource of listener.resources) {
+      await homeserverYaml.update(effects, (config) => {
+        if (!config) return null
+        let changed = false
+        for (const listener of config.listeners) {
           if (
-            resource.names.includes('client') &&
-            !resource.names.includes('federation') &&
-            !resource.names.includes('openid')
+            listener.resources.some(
+              ({ names }) => names.includes('federation') || names.includes('openid'),
+            )
           ) {
-            resource.names.push('openid')
-            changed = true
+            continue
           }
+          const index = listener.resources.findIndex(({ names }) =>
+            names.includes('client'),
+          )
+          if (index === -1) continue
+          listener.resources[index] = {
+            ...listener.resources[index],
+            names: clientResourceNames(false),
+          }
+          changed = true
         }
-      }
-      if (changed) await homeserverYaml.merge(effects, { listeners })
+        return changed ? config : null
+      })
     },
     down: IMPOSSIBLE,
   },

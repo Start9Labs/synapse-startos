@@ -199,16 +199,18 @@ const dict = {
   'Allow Publishing to the Room List': 229,
   'Let room moderators publish their rooms to the room list. Requires Allow Searching the Room List. Replaces any per-user or per-room publication rules with a single allow or deny rule.': 230,
   'Element X Calls': 231,
-  'Run the call server that voice and video calls in Element X need, one-to-one and group alike. Calls work on your local network straight away; for calls over the internet, enable the public IPv4 address on the new "Call Media" interface and forward its port, TCP and UDP. Element X cannot call Element Classic, which uses the relay below.': 232,
+  'Run the call server for Element X voice and video calls. For calls over the internet, enable a public IPv4 address on the "Call Media" interface and forward port ${port}, TCP and UDP. Element X cannot call Element Classic, which uses the relay below.': 232,
   'Call Media': 233,
   'Audio and video for Element X calls, over UDP and TCP on the same port': 234,
   'The call media server is ready': 236,
   'The call media server is not ready': 237,
   'The call authorization service is ready': 239,
   'The call authorization service is not ready': 240,
-  'Calls advertise the published public IPv4 of the Call Media interface.': 242,
-  'Calls reach only your local network. For calls over the internet, enable a public IPv4 address on the "Call Media" interface and forward its port, TCP and UDP.': 243,
-  'No public IPv4 published. Calls reach only your local network.': 244,
+  'Calls advertise a public address on the Call Media interface.': 242,
+  'Calls reach only your local network. For calls over the internet, enable a public IPv4 address on the "Call Media" interface and forward port ${port}, TCP and UDP.': 243,
+  'No public address is advertised. Calls reach only your local network.': 244,
+  'Call Media needs port ${required} on StartOS, not the assigned port ${assigned}.': 245,
+  'Enable an IPv4 or global IPv6 address on the Call Media interface.': 246,
 } as const
 
 export type I18nKey = keyof typeof dict

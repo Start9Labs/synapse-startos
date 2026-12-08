@@ -1,4 +1,7 @@
-import { homeserverYaml } from '../../fileModels/homeserver.yml'
+import {
+  clientResourceNames,
+  homeserverYaml,
+} from '../../fileModels/homeserver.yml'
 import { i18n } from '../../i18n'
 import { sdk } from '../../sdk'
 
@@ -113,13 +116,9 @@ export const federation = sdk.Action.withInput(
       throw 'Listeners missing from homeserver.yaml'
     }
 
-    // With federation off, `openid` alone stays reachable: it is how a
-    // service a client hands an OpenID token to — the call authorization
-    // service, a widget — confirms who the client is. `federation` covers it.
-    listeners[0].resources[0].names =
-      input.federation.selection === 'disabled'
-        ? ['client', 'openid']
-        : ['client', 'federation']
+    listeners[0].resources[0].names = clientResourceNames(
+      input.federation.selection === 'enabled',
+    )
 
     await homeserverYaml.merge(effects, {
       listeners,

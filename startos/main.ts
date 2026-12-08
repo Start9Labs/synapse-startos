@@ -1,28 +1,18 @@
-import { T, utils } from '@start9labs/start-sdk'
-import { mkdir, readFile, writeFile } from 'fs/promises'
+import { T } from '@start9labs/start-sdk'
+import { writeFile } from 'fs/promises'
 import { appserviceRegistrationYaml } from './fileModels/appserviceRegistration.yaml'
-import { homeserverLogConfig } from './fileModels/homeserver.log.config'
-import { homeserverYaml } from './fileModels/homeserver.yml'
-import { lkJwtRegistrationYaml } from './fileModels/lkJwtRegistration.yaml'
+import {
+  defaultLogLevel,
+  homeserverLogConfig,
+} from './fileModels/homeserver.log.config'
+import { homeserverConfigPath, homeserverYaml } from './fileModels/homeserver.yml'
 import { storeJson } from './fileModels/store.json'
 import { i18n } from './i18n'
-import { homeserverHostId } from './interfaces'
+import { matrixRtcConfigPath, prepareMatrixRtc } from './matrixRtc'
 import { sdk } from './sdk'
 import {
   accountStanding,
   adminPort,
-  callsDelayedEventMgmt,
-  callsMessageLimit,
-  lkJwtPathPrefix,
-  lkJwtPort,
-  lkJwtRegistrationMountpoint,
-  lkJwtRegistrationSubpath,
-  livekitPathPrefix,
-  livekitPort,
-  renderLivekitConfig,
-  rtcMediaHostId,
-  rtcMediaPort,
-  rtcNginxLocations,
   coturnHostId,
   coturnId,
   coturnInterfaceId,
@@ -151,87 +141,6 @@ export const main = sdk.setupMain(async ({ effects }) => {
     ? await resolveTurn()
     : null
 
-  // Element X calls: LiveKit plus its authorization service, both reached on
-  // the Homeserver interface's own domain. Null while calls are off.
-  const serverName = await homeserverYaml
-    .read((h) => h.server_name)
-    .const(effects)
-  if (!serverName) {
-    throw new Error('homeserver.yaml not found')
-  }
-  const rtc = (await storeJson.read((s) => s.calls).const(effects))
-    ? await resolveRtc(serverName)
-    : null
-
-  async function resolveRtc(serverName: string) {
-    const keys = await storeJson
-      .read((s) =>
-        s.livekitKey && s.livekitSecret
-          ? { key: s.livekitKey, secret: s.livekitSecret }
-          : null,
-      )
-      .const(effects)
-    if (!keys) throw new Error('LiveKit API key missing from store.json')
-
-    // LiveKit advertises one IPv4 and one IPv6 address for media, replacing
-    // the container's own. The published public IPv4 when there is one, else
-    // the LAN IPv4 so calls still work at home; a global IPv6 when the server
-    // has one. Read off the binding rather than the interface, which is a
-    // view that can blink.
-    const media = await sdk.host
-      .getOwn(effects, rtcMediaHostId, (host) => {
-        if (!host) return null
-        const addresses = utils
-          .filledAddress(host, {
-            hostId: rtcMediaHostId,
-            internalPort: rtcMediaPort,
-            username: null,
-            scheme: null,
-            sslScheme: null,
-            suffix: '',
-          })
-          .nonLocal.filter({ exclude: { kind: 'plugin' } })
-        const ips = (filter: {
-          kind: 'ipv4' | 'ipv6'
-          visibility?: 'public' | 'private'
-        }) => addresses.filter(filter).hostnames.map((h) => h.hostname)
-        const publicV4 = ips({ kind: 'ipv4', visibility: 'public' })[0] ?? null
-        return {
-          publicV4,
-          v4:
-            publicV4 ?? ips({ kind: 'ipv4', visibility: 'private' })[0] ?? null,
-          // Global unicast only (2000::/3); StartOS forwards no other v6 to
-          // the container.
-          v6: ips({ kind: 'ipv6' }).find((h) => /^[23]/.test(h)) ?? null,
-        }
-      })
-      .const()
-
-    // lk-jwt-service reaches LiveKit, and checks OpenID tokens, only through
-    // the public URL it hands to clients. Inside the container that name
-    // points at loopback, where nginx serves it with a certificate chaining
-    // to the StartOS root CA, which lk-jwt-service is given to trust.
-    const loopbackCert = (
-      await sdk.getSslCertificate(effects, [serverName]).const()
-    ).join('')
-    const loopbackKey = await sdk.getSslKey(effects, {
-      hostnames: [serverName],
-    })
-    const rootCa = await sdk.getRootCa(effects)
-
-    return { ...keys, media, loopbackCert, loopbackKey, rootCa }
-  }
-
-  const rtcUrl = `wss://${serverName}${livekitPathPrefix}`
-  const rtcServiceUrl = `https://${serverName}${lkJwtPathPrefix}`
-  const lkJwtRegistrationPath = `${mountpoint}/${lkJwtRegistrationSubpath}`
-  const callsConfig = await homeserverYaml
-    .read((h) => ({
-      rcMessage: h.rc_message,
-      appServiceFiles: h.app_service_config_files,
-    }))
-    .once()
-
   await homeserverYaml.merge(effects, {
     email: smtpCredentials && {
       enable_notifs: true,
@@ -248,53 +157,11 @@ export const main = sdk.setupMain(async ({ effects }) => {
     turn_allow_guests: turn ? false : undefined,
     // Synapse's default blocklist covers 10.0.0.0/8, where a sibling package's push gateway lives.
     ip_range_whitelist: [await sdk.getOsIp(effects)],
-    // Everything Element X calls need from Synapse, and none of it while calls
-    // are off. Clients ask the unstable transports endpoint (msc4143); the
-    // `livekit` entry carries the authorization service URL today's clients
-    // use, and `m.livekit` the stable form later ones will, whose token
-    // requests Synapse forwards to the same service (msc4512) after it checks
-    // membership (msc4502). msc4075 adds the push rules that make a call ring.
-    matrix_rtc: rtc
-      ? {
-          transports: [
-            { type: 'm.livekit', url: rtcUrl },
-            {
-              type: 'livekit',
-              url: rtcUrl,
-              livekit_service_url: rtcServiceUrl,
-            },
-          ],
-        }
-      : undefined,
-    experimental_features: {
-      msc4143_enabled: rtc ? true : undefined,
-      msc4502_enabled: rtc ? true : undefined,
-      msc4512_enabled: rtc ? true : undefined,
-      msc4075_enabled: rtc ? true : undefined,
-    },
-    // A call member schedules its own leave event, kept alive while it is in
-    // the call, so a crashed client drops out on its own. Delegated to the
-    // authorization service, the delay is an hour.
-    max_event_delay_duration: rtc ? '24h' : undefined,
-    rc_delayed_event_mgmt: rtc ? callsDelayedEventMgmt : undefined,
-    rc_message: callsMessageLimit(callsConfig?.rcMessage, !!rtc),
-    app_service_config_files: [
-      ...(callsConfig?.appServiceFiles ?? []).filter(
-        (f) => f !== lkJwtRegistrationPath,
-      ),
-      ...(rtc ? [lkJwtRegistrationPath] : []),
-    ],
   })
 
-  // Synapse reads its log config once at startup, so the level only takes
-  // effect on a restart — which this const watch is what triggers. The call
-  // services log at the same level.
   const logLevel = await homeserverLogConfig
     .read((c) => c.root.level)
     .const(effects)
-  const rtcLogLevel = (
-    { DEBUG: 'debug', INFO: 'info', WARNING: 'warn', ERROR: 'error' } as const
-  )[logLevel ?? 'WARNING']
 
   // Read from homeserver.yaml with const() to ensure service restart if the file changes
   const config = await homeserverYaml.read().const(effects)
@@ -309,13 +176,9 @@ export const main = sdk.setupMain(async ({ effects }) => {
   // or Synapse keeps the old one and rejects the bridge with "as_token was
   // not accepted".
   for (const path of config.app_service_config_files) {
-    if (path === lkJwtRegistrationPath) continue
     const id = path.slice(path.lastIndexOf('/') + 1).replace(/\.yaml$/, '')
     await appserviceRegistrationYaml(id).read().const(effects)
   }
-  // The call authorization service's registration is read the same way, by
-  // Synapse and by the service itself.
-  if (rtc) await lkJwtRegistrationYaml.read().const(effects)
 
   const pendingAdmin = await storeJson
     .read((s) =>
@@ -326,6 +189,13 @@ export const main = sdk.setupMain(async ({ effects }) => {
     .once()
 
   const pendingImport = await storeJson.read((s) => s.pendingImport).once()
+
+  const synapseSub = sdk.SubContainer.of(
+    effects,
+    { imageId: 'synapse' },
+    mount,
+    'synapse-sub',
+  )
 
   // create and configure nginx container
   const nginxSub = sdk.SubContainer.of(
@@ -339,24 +209,20 @@ export const main = sdk.setupMain(async ({ effects }) => {
   )
 
   const nginxRootfs = await nginxSub.rootfs
-  if (rtc) {
-    await mkdir(`${nginxRootfs}/etc/nginx/rtc`, { recursive: true })
-    await writeFile(
-      `${nginxRootfs}/etc/nginx/rtc/loopback.crt`,
-      rtc.loopbackCert,
-    )
-    await writeFile(
-      `${nginxRootfs}/etc/nginx/rtc/loopback.key`,
-      rtc.loopbackKey,
-      {
-        mode: 0o600,
-      },
-    )
-  }
   const serverWellKnown = `location = /.well-known/matrix/server {
         default_type application/json;
         return 200 '{ "m.server": "${config.server_name}:443" }';
     }`
+  const rtc = (await storeJson.read((s) => s.calls).const(effects))
+    ? await prepareMatrixRtc(effects, {
+        config,
+        logLevel: logLevel ?? defaultLogLevel,
+        synapseRootfs: await synapseSub.rootfs,
+        nginxRootfs,
+        serverWellKnown,
+      })
+    : null
+
   await writeFile(
     `${nginxRootfs}/etc/nginx/conf.d/default.conf`,
     `server {
@@ -374,13 +240,13 @@ export const main = sdk.setupMain(async ({ effects }) => {
         add_header Access-Control-Allow-Origin '*' always;
         return 200 '{ "m.homeserver": { "base_url": "https://${config.server_name}" } }';
     }
-${rtc ? rtcNginxLocations({ withJwt: true }) : ''}
+${rtc?.nginxLocations ?? ''}
     location / {
-        proxy_pass http://localhost:8008;
+        proxy_pass http://localhost:${homeserverPort};
     }
 
     location ~* ^(\/_matrix|\/_synapse\/client|\/_synapse\/admin) {
-        proxy_pass http://localhost:8008;
+        proxy_pass http://localhost:${homeserverPort};
         client_max_body_size ${config.max_upload_size};
     }
 
@@ -389,30 +255,7 @@ ${rtc ? rtcNginxLocations({ withJwt: true }) : ''}
         root   /usr/share/nginx/html;
     }
 }
-${
-  rtc
-    ? `
-# The homeserver's own domain, served on loopback for lk-jwt-service alone: it
-# creates call rooms on LiveKit and checks OpenID tokens only through the
-# public URL, and its subcontainer resolves that name here.
-server {
-    listen 127.0.0.1:443 ssl;
-    listen [::1]:443 ssl;
-    server_name ${config.server_name};
-    access_log off;
-
-    ssl_certificate     /etc/nginx/rtc/loopback.crt;
-    ssl_certificate_key /etc/nginx/rtc/loopback.key;
-
-    ${serverWellKnown}
-${rtcNginxLocations({ withJwt: false })}
-    location /_matrix {
-        proxy_pass http://localhost:${homeserverPort};
-    }
-}
-`
-    : ''
-}
+${rtc?.nginxLoopbackServer ?? ''}
 server {
     listen       ${adminPort};
     listen       [::]:${adminPort};
@@ -457,107 +300,6 @@ server {
    * Each daemon defines its own health check, which can optionally be exposed to the user.
    */
 
-  const synapseSub = sdk.SubContainer.of(
-    effects,
-    { imageId: 'synapse' },
-    mount,
-    'synapse-sub',
-  )
-
-  // Call backend subcontainers, created only while calls are on. Both configs
-  // are rebuilt from code on every start, so they live in the rootfs rather
-  // than on a volume.
-  const livekitSub = rtc
-    ? sdk.SubContainer.of(
-        effects,
-        { imageId: 'livekit' },
-        sdk.Mounts.of(),
-        'livekit-sub',
-      )
-    : null
-  if (rtc && livekitSub) {
-    await writeFile(
-      `${await livekitSub.rootfs}/etc/livekit.yaml`,
-      renderLivekitConfig({
-        key: rtc.key,
-        secret: rtc.secret,
-        v4: rtc.media?.v4 ?? null,
-        v6: rtc.media?.v6 ?? null,
-        logLevel: rtcLogLevel,
-      }),
-      { mode: 0o600 },
-    )
-  }
-
-  const lkJwtSub = rtc
-    ? sdk.SubContainer.of(
-        effects,
-        { imageId: 'lk-jwt-service' },
-        sdk.Mounts.of().mountVolume({
-          volumeId: 'main',
-          subpath: lkJwtRegistrationSubpath.slice(
-            0,
-            lkJwtRegistrationSubpath.lastIndexOf('/'),
-          ),
-          mountpoint: lkJwtRegistrationMountpoint,
-          readonly: true,
-        }),
-        'lk-jwt-sub',
-      )
-    : null
-  if (rtc && lkJwtSub) {
-    const rootfs = await lkJwtSub.rootfs
-    // The homeserver's own name, pointed at the loopback server nginx runs
-    // for it, and the StartOS root CA its certificate chains to, added to the
-    // image's trust store.
-    await writeFile(
-      `${rootfs}/etc/hosts`,
-      `127.0.0.1 localhost\n::1 localhost\n127.0.0.1 ${serverName}\n::1 ${serverName}\n`,
-    )
-    const bundle = `${rootfs}/etc/ssl/certs/ca-certificates.crt`
-    const systemCas = await readFile(bundle, 'utf8').catch(() => '')
-    if (!systemCas.includes(rtc.rootCa.trim())) {
-      await writeFile(bundle, `${systemCas.trimEnd()}\n${rtc.rootCa.trim()}\n`)
-    }
-  }
-
-  // Whether the homeserver has a public address, for the media address check
-  // below. Followed rather than watched, so a change does not restart Synapse.
-  const homeserverPublic = sdk.host.getOwn(
-    effects,
-    homeserverHostId,
-    (host) =>
-      !!host &&
-      Object.values(host.bindings).some((b) =>
-        Object.values(b.interfaces).some(
-          (i) => i.addressInfo.public.hostnames.length > 0,
-        ),
-      ),
-  )
-  // Readiness probes for the call backend, used by its hidden daemons and by
-  // the `calls` check. LiveKit's `/` answers 200 once it has published its
-  // node stats, which it refreshes every two seconds.
-  const livekitReady = () =>
-    sdk.healthCheck.checkWebUrl(effects, `http://127.0.0.1:${livekitPort}/`, {
-      successMessage: i18n('The call media server is ready'),
-      errorMessage: i18n('The call media server is not ready'),
-    })
-  const lkJwtReady = () =>
-    sdk.healthCheck.checkWebUrl(
-      effects,
-      `http://127.0.0.1:${lkJwtPort}/healthz`,
-      {
-        successMessage: i18n('The call authorization service is ready'),
-        errorMessage: i18n('The call authorization service is not ready'),
-      },
-    )
-
-  let homeserverIsPublic = (await homeserverPublic.once()) ?? false
-  homeserverPublic.onChange((next) => {
-    homeserverIsPublic = !!next
-    return { cancel: false }
-  })
-
   const postgresSub = sdk.SubContainer.of(
     effects,
     { imageId: 'postgres' },
@@ -573,7 +315,15 @@ server {
   return sdk.Daemons.of(effects)
     .addOneshot('chown', {
       subcontainer: synapseSub,
-      exec: { command: ['chown', '-R', '991:991', '/data'] },
+      exec: {
+        command: [
+          'chown',
+          '-R',
+          '991:991',
+          mountpoint,
+          ...(rtc ? [matrixRtcConfigPath] : []),
+        ],
+      },
       requires: [],
     })
     .addDaemon('postgres', {
@@ -664,7 +414,7 @@ server {
     })
     .addDaemon('synapse', {
       subcontainer: synapseSub,
-      exec: { command: ['/start.py'] },
+      exec: { command: rtc?.synapseCommand ?? ['/start.py'] },
       ready: {
         display: i18n('Homeserver'),
         gracePeriod: 15000,
@@ -705,7 +455,7 @@ server {
                 '-p',
                 pendingAdmin.password,
                 '-c',
-                '/data/homeserver.yaml',
+                homeserverConfigPath,
               ])
             ).stdout
               .toString()
@@ -718,7 +468,7 @@ server {
             const { exitCode, stdout, stderr } = await subc.exec([
               'register_new_matrix_user',
               '--config',
-              '/data/homeserver.yaml',
+              homeserverConfigPath,
               `--user=${pendingAdmin.username}`,
               '--password',
               pendingAdmin.password,
@@ -766,92 +516,7 @@ server {
       },
       requires: ['nginx'],
     })
-    .addDaemon('livekit', () =>
-      rtc && livekitSub
-        ? {
-            subcontainer: livekitSub,
-            exec: {
-              command: sdk.useEntrypoint(['--config', '/etc/livekit.yaml']),
-            },
-            // Hidden, like lk-jwt's: the `calls` check is the one row the
-            // user sees for Element X Calls.
-            ready: { display: null, fn: livekitReady },
-            requires: [],
-          }
-        : null,
-    )
-    .addDaemon('lk-jwt', () =>
-      rtc && lkJwtSub
-        ? {
-            subcontainer: lkJwtSub,
-            exec: {
-              command: ['/lk-jwt-service'],
-              env: {
-                // What clients connect to, and also how this service reaches
-                // LiveKit's API: the public URL, resolved to loopback above.
-                LIVEKIT_URL: rtcUrl,
-                LIVEKIT_KEY: rtc.key,
-                LIVEKIT_SECRET: rtc.secret,
-                LIVEKIT_JWT_BIND: `127.0.0.1:${lkJwtPort}`,
-                // Callers from this homeserver may start a call. Naming only
-                // this one also makes the service check room membership on
-                // its older endpoints.
-                LIVEKIT_FULL_ACCESS_HOMESERVERS: serverName,
-                LIVEKIT_HS_SERVER_NAME: serverName,
-                LIVEKIT_AS_REGISTRATION_FILE: `${lkJwtRegistrationMountpoint}/${lkJwtRegistrationSubpath.slice(lkJwtRegistrationSubpath.lastIndexOf('/') + 1)}`,
-                // Membership checks and delayed-event calls go straight to
-                // Synapse.
-                LIVEKIT_CS_API_URL_OVERRIDES: `${serverName}=http://127.0.0.1:${homeserverPort}`,
-                LIVEKIT_LOG_LEVEL: rtcLogLevel,
-              },
-            },
-            ready: { display: null, fn: lkJwtReady },
-            requires: ['livekit'],
-          }
-        : null,
-    )
-    .addHealthCheck('calls', () =>
-      rtc
-        ? {
-            ready: {
-              // Element X Calls as one row: either half of the call backend
-              // not answering, else whether calls can reach past the local
-              // network. Waits on both daemons to start, then re-probes them
-              // on every run, so one that stops answering later shows here.
-              display: i18n('Element X Calls'),
-              trigger: sdk.trigger.statusTrigger(30_000, {
-                starting: 5_000,
-                failure: 5_000,
-              }),
-              fn: async () => {
-                for (const probe of [livekitReady, lkJwtReady]) {
-                  const res = await probe()
-                  if (res.result !== 'success') return res
-                }
-                return rtc.media?.publicV4
-                  ? {
-                      result: 'success' as const,
-                      message: i18n(
-                        'Calls advertise the published public IPv4 of the Call Media interface.',
-                      ),
-                    }
-                  : homeserverIsPublic
-                    ? {
-                        result: 'failure' as const,
-                        message: i18n(
-                          'Calls reach only your local network. For calls over the internet, enable a public IPv4 address on the "Call Media" interface and forward its port, TCP and UDP.',
-                        ),
-                      }
-                    : {
-                        result: 'disabled' as const,
-                        message: i18n(
-                          'No public IPv4 published. Calls reach only your local network.',
-                        ),
-                      }
-              },
-            },
-            requires: ['livekit', 'lk-jwt'],
-          }
-        : null,
-    )
+    .addDaemon('livekit', () => rtc?.livekit ?? null)
+    .addDaemon('lk-jwt', () => rtc?.lkJwt ?? null)
+    .addHealthCheck('calls', () => rtc?.health ?? null)
 })

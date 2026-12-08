@@ -1,10 +1,17 @@
 import { utils } from '@start9labs/start-sdk'
 import { homeserverLogConfig } from '../fileModels/homeserver.log.config'
 import { homeserverYaml } from '../fileModels/homeserver.yml'
-import { lkJwtRegistrationYaml } from '../fileModels/lkJwtRegistration.yaml'
+import {
+  createLkJwtRegistration,
+  lkJwtRegistrationYaml,
+} from '../fileModels/lkJwtRegistration.yaml'
 import { storeJson } from '../fileModels/store.json'
 import { sdk } from '../sdk'
-import { lkJwtPort, mount, placeholderServerName } from '../utils'
+import { mount, placeholderServerName } from '../utils'
+
+// LiveKit API secrets must be at least 32 characters.
+const rtcSecret = () =>
+  utils.getDefaultString({ charset: 'a-z,A-Z,0-9', len: 48 })
 
 export const seedFiles = sdk.setupOnInit(async (effects, kind) => {
   await homeserverLogConfig.merge(effects, {})
@@ -55,11 +62,7 @@ export const seedFiles = sdk.setupOnInit(async (effects, kind) => {
   if (!store?.livekitKey || !store.livekitSecret) {
     await storeJson.merge(effects, {
       livekitKey: `synapse-${utils.getDefaultString({ charset: 'a-z,0-9', len: 12 })}`,
-      // LiveKit logs an error for any secret shorter than 32 characters.
-      livekitSecret: utils.getDefaultString({
-        charset: 'a-z,A-Z,0-9',
-        len: 48,
-      }),
+      livekitSecret: rtcSecret(),
     })
   }
 
@@ -70,20 +73,9 @@ export const seedFiles = sdk.setupOnInit(async (effects, kind) => {
     .once()
     .catch(() => null)
   if (!registration) {
-    const token = () =>
-      utils.getDefaultString({ charset: 'a-z,A-Z,0-9', len: 48 })
-    await lkJwtRegistrationYaml.write(effects, {
-      id: 'lk-jwt-service',
-      url: null,
-      as_token: token(),
-      hs_token: token(),
-      sender_localpart: '_lk_jwt_service',
-      namespaces: { users: [{ regex: '.*', exclusive: false }] },
-      'io.element.msc4502.scopes': [
-        'urn:matrix:client:io.element.msc4502:rooms:is_joined',
-      ],
-      'io.element.msc4512.proxy_prefix': 'rtc/livekit',
-      'io.element.msc4512.proxy_url': `http://127.0.0.1:${lkJwtPort}`,
-    })
+    await lkJwtRegistrationYaml.write(
+      effects,
+      createLkJwtRegistration(rtcSecret(), rtcSecret()),
+    )
   }
 })

@@ -1,6 +1,15 @@
 import { FileHelper, z } from '@start9labs/start-sdk'
 import { sdk } from '../sdk'
-import { lkJwtRegistrationSubpath } from '../utils'
+import { lkJwtPort, mountpoint } from '../utils'
+
+export const lkJwtRegistrationDir = 'rtc'
+export const lkJwtRegistrationName = 'lk-jwt-service.yaml'
+const registrationSubpath = `${lkJwtRegistrationDir}/${lkJwtRegistrationName}`
+export const lkJwtRegistrationPath = `${mountpoint}/${registrationSubpath}`
+const proxyUrl = `http://127.0.0.1:${lkJwtPort}`
+
+// Colons reserve this ID outside the Register Appservice action's namespace.
+const registrationId = 'start9:lk-jwt-service'
 
 // The appservice registration for the bundled call authorization service
 // (lk-jwt-service). Synapse reads it to forward `/rtc/livekit` requests to the
@@ -14,7 +23,7 @@ import { lkJwtRegistrationSubpath } from '../utils'
 //   caller's leave event on that caller's behalf, which Synapse allows only for
 //   users inside the namespace
 const shape = z.looseObject({
-  id: z.literal('lk-jwt-service').catch('lk-jwt-service'),
+  id: z.literal(registrationId).catch(registrationId),
   url: z.null().catch(null),
   as_token: z.string(),
   hs_token: z.string(),
@@ -32,10 +41,13 @@ const shape = z.looseObject({
   'io.element.msc4512.proxy_prefix': z
     .literal('rtc/livekit')
     .catch('rtc/livekit'),
-  'io.element.msc4512.proxy_url': z.string(),
+  'io.element.msc4512.proxy_url': z.literal(proxyUrl).catch(proxyUrl),
 })
 
+export const createLkJwtRegistration = (asToken: string, hsToken: string) =>
+  shape.parse({ as_token: asToken, hs_token: hsToken })
+
 export const lkJwtRegistrationYaml = FileHelper.yaml(
-  { base: sdk.volumes.main, subpath: lkJwtRegistrationSubpath },
+  { base: sdk.volumes.main, subpath: registrationSubpath },
   shape,
 )

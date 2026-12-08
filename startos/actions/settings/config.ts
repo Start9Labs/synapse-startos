@@ -6,6 +6,7 @@ import { homeserverYaml } from '../../fileModels/homeserver.yml'
 import { storeJson } from '../../fileModels/store.json'
 import { i18n } from '../../i18n'
 import { sdk } from '../../sdk'
+import { rtcMediaPort } from '../../utils'
 
 const { InputSpec, Value } = sdk
 
@@ -13,7 +14,8 @@ export const inputSpec = InputSpec.of({
   calls: Value.toggle({
     name: i18n('Element X Calls'),
     description: i18n(
-      'Run the call server that voice and video calls in Element X need, one-to-one and group alike. Calls work on your local network straight away; for calls over the internet, enable the public IPv4 address on the new "Call Media" interface and forward its port, TCP and UDP. Element X cannot call Element Classic, which uses the relay below.',
+      'Run the call server for Element X voice and video calls. For calls over the internet, enable a public IPv4 address on the "Call Media" interface and forward port ${port}, TCP and UDP. Element X cannot call Element Classic, which uses the relay below.',
+      { port: String(rtcMediaPort) },
     ),
     default: false,
   }),
@@ -112,9 +114,6 @@ export const config = sdk.Action.withInput(
 
   // the execution function
   async ({ effects, input }) => {
-    // `main` reads both: it resolves the Coturn endpoint and renders the
-    // turn_* keys, and starts the call backend and renders its Synapse
-    // settings, so nothing here writes those directly.
     await storeJson.merge(effects, { calls: input.calls, turn: input.turn })
     await homeserverLogConfig.merge(effects, {
       root: { level: input.log_level },

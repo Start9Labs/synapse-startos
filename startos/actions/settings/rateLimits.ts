@@ -2,10 +2,8 @@ import {
   homeserverYaml,
   upstreamDefaults,
 } from '../../fileModels/homeserver.yml'
-import { storeJson } from '../../fileModels/store.json'
 import { i18n } from '../../i18n'
 import { sdk } from '../../sdk'
-import { isCallsMessageFloor, stockRcMessage } from '../../utils'
 
 const { InputSpec, Value, Variants } = sdk
 
@@ -27,7 +25,7 @@ const mediaRelaxed = { per_second: 1024, burst_count: 500 }
 // `Normal` writes none of these — it clears the keys so upstream applies —
 // but Custom pre-fills from them, so they have to be right.
 const upstream = {
-  rc_message: stockRcMessage,
+  rc_message: { per_second: 0.2, burst_count: 10 },
   rc_profile: { per_second: 1, burst_count: 500 },
   rc_registration: { per_second: 0.17, burst_count: 3 },
   rc_joins: {
@@ -199,15 +197,8 @@ export const rateLimits = sdk.Action.withInput(
   async () => {
     const yaml = await homeserverYaml.read().once()
     if (!yaml) return {}
-    const calls = (await storeJson.read((s) => s.calls).once()) ?? false
-
-    // The floor calls hold Sending Messages at is not an override the user
-    // made, so on its own it still reads as Normal.
-    const rc_message =
-      calls && isCallsMessageFloor(yaml.rc_message)
-        ? undefined
-        : yaml.rc_message
     const {
+      rc_message,
       rc_profile,
       rc_registration,
       rc_joins,
