@@ -246,15 +246,15 @@ Four checks, and the chain is strict — each daemon waits on the one before it.
 
 A service stuck starting is waiting further down the chain than the check you are reading — nginx waits on Synapse and on the queued-password oneshot, and Synapse waits on the database and on any pending import.
 
-Three more while Element X Calls is on, independent of that chain:
+Three more while Element X Calls is on, independent of that chain, shown as one row:
 
-| Check               | Displayed            | Method                                                      |
-| ------------------- | -------------------- | ----------------------------------------------------------- |
-| `livekit`           | "Call Media Server"  | LiveKit's `/` on loopback 7880, which answers once it is up |
-| `lk-jwt`            | "Call Authorization" | lk-jwt-service's `/healthz`; waits on `livekit`             |
-| `rtc-media-address` | "Call Media Address" | Whether the Call Media interface has a public IPv4 enabled  |
+| Check     | Displayed         | Method                                                                                           |
+| --------- | ----------------- | ------------------------------------------------------------------------------------------------ |
+| `livekit` | Hidden            | LiveKit's `/` on loopback 7880, which answers once it is up                                      |
+| `lk-jwt`  | Hidden            | lk-jwt-service's `/healthz`; waits on `livekit`                                                  |
+| `calls`   | "Element X Calls" | Waits on both, re-probes both every run, then whether the Call Media interface has a public IPv4 |
 
-**Call Media Address fails while the homeserver is public and Call Media is not**: calls then connect for people on your LAN only. It is a statement about what LiveKit advertises, not a reachability test — a published address whose port the router does not forward, for UDP as well as TCP, still passes.
+**Element X Calls names the daemon that stopped answering** — "The call media server is not ready" is LiveKit, "The call authorization service is not ready" is lk-jwt-service. With both up, it **fails while the homeserver is public and Call Media is not**: calls then connect for people on your LAN only. That part is a statement about what LiveKit advertises, not a reachability test — a published address whose port the router does not forward, for UDP as well as TCP, still passes.
 
 A homeserver that is green but not federating is almost always the server name and the attached domain disagreeing, or the `.well-known` documents not being reachable at the domain other servers look them up on. Neither shows up as a failed check here.
 
@@ -280,7 +280,7 @@ Mixed, with one deliberate exclusion.
 8. **The Coturn dependency declares no health check**, so a Coturn that is up but not yet publicly reachable will not block Synapse.
 9. **The nginx configuration is regenerated every start** and is not editable. So is LiveKit's.
 10. **Element X calls carry no TURN relay.** Media goes from each client straight to LiveKit's one forwarded port, over UDP or, failing that, TCP — which works from home networks and mobile data, but not from a network that lets out nothing but HTTPS. Coturn does not fill that gap: it serves Element Classic only.
-11. **Calls over the internet need a public IPv4 that forwards 7881, UDP and TCP, to the server.** Behind carrier-grade NAT the home router cannot provide one; a StartTunnel gateway can, since its IPv4 forwards cover both protocols — enable Call Media's public IPv4 on that gateway instead, and open the port in the VPS provider's own firewall if it has one. A published address whose port is not forwarded for both protocols still passes the Call Media Address check.
+11. **Calls over the internet need a public IPv4 that forwards 7881, UDP and TCP, to the server.** Behind carrier-grade NAT the home router cannot provide one; a StartTunnel gateway can, since its IPv4 forwards cover both protocols — enable Call Media's public IPv4 on that gateway instead, and open the port in the VPS provider's own firewall if it has one. A published address whose port is not forwarded for both protocols still passes the Element X Calls check.
 12. **LiveKit advertises one IPv4.** With a public IPv4 published, that is the one, and clients on your own LAN reach it through the router's loopback (NAT hairpinning), which most routers do; without one, it is the LAN address and calls stay on the LAN.
 13. **Element X and Element Classic cannot call each other.** Element X uses Element Call only; Element Classic's one-to-one calls are peer-to-peer.
 
@@ -348,7 +348,7 @@ health_checks:
   - synapse # displayed "Homeserver"
   - nginx # hidden
   - admin-interface # displayed "Admin Dashboard"
-  - livekit # displayed "Call Media Server"; only while Element X Calls is on
-  - lk-jwt # displayed "Call Authorization"; likewise
-  - rtc-media-address # displayed "Call Media Address"; likewise
+  - livekit # hidden; only while Element X Calls is on
+  - lk-jwt # hidden; likewise
+  - calls # displayed "Element X Calls"; likewise
 ```

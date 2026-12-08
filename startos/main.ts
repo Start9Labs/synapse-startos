@@ -534,6 +534,24 @@ server {
         ),
       ),
   )
+  // Readiness probes for the call backend, used by its hidden daemons and by
+  // the `calls` check. LiveKit's `/` answers 200 once it has published its
+  // node stats, which it refreshes every two seconds.
+  const livekitReady = () =>
+    sdk.healthCheck.checkWebUrl(effects, `http://127.0.0.1:${livekitPort}/`, {
+      successMessage: i18n('The call media server is ready'),
+      errorMessage: i18n('The call media server is not ready'),
+    })
+  const lkJwtReady = () =>
+    sdk.healthCheck.checkWebUrl(
+      effects,
+      `http://127.0.0.1:${lkJwtPort}/healthz`,
+      {
+        successMessage: i18n('The call authorization service is ready'),
+        errorMessage: i18n('The call authorization service is not ready'),
+      },
+    )
+
   let homeserverIsPublic = (await homeserverPublic.once()) ?? false
   homeserverPublic.onChange((next) => {
     homeserverIsPublic = !!next
@@ -755,20 +773,9 @@ server {
             exec: {
               command: sdk.useEntrypoint(['--config', '/etc/livekit.yaml']),
             },
-            ready: {
-              display: i18n('Call Media Server'),
-              // `/` answers 200 once LiveKit has published its node stats,
-              // which it refreshes every two seconds.
-              fn: () =>
-                sdk.healthCheck.checkWebUrl(
-                  effects,
-                  `http://127.0.0.1:${livekitPort}/`,
-                  {
-                    successMessage: i18n('The call media server is ready'),
-                    errorMessage: i18n('The call media server is not ready'),
-                  },
-                ),
-            },
+            // Hidden, like lk-jwt's: the `calls` check is the one row the
+            // user sees for Element X Calls.
+            ready: { display: null, fn: livekitReady },
             requires: [],
           }
         : null,
@@ -798,37 +805,30 @@ server {
                 LIVEKIT_LOG_LEVEL: rtcLogLevel,
               },
             },
-            ready: {
-              display: i18n('Call Authorization'),
-              fn: () =>
-                sdk.healthCheck.checkWebUrl(
-                  effects,
-                  `http://127.0.0.1:${lkJwtPort}/healthz`,
-                  {
-                    successMessage: i18n(
-                      'The call authorization service is ready',
-                    ),
-                    errorMessage: i18n(
-                      'The call authorization service is not ready',
-                    ),
-                  },
-                ),
-            },
+            ready: { display: null, fn: lkJwtReady },
             requires: ['livekit'],
           }
         : null,
     )
-    .addHealthCheck('rtc-media-address', () =>
+    .addHealthCheck('calls', () =>
       rtc
         ? {
             ready: {
-              display: i18n('Call Media Address'),
+              // Element X Calls as one row: either half of the call backend
+              // not answering, else whether calls can reach past the local
+              // network. Waits on both daemons to start, then re-probes them
+              // on every run, so one that stops answering later shows here.
+              display: i18n('Element X Calls'),
               trigger: sdk.trigger.statusTrigger(30_000, {
                 starting: 5_000,
                 failure: 5_000,
               }),
-              fn: () =>
-                rtc.media?.publicV4
+              fn: async () => {
+                for (const probe of [livekitReady, lkJwtReady]) {
+                  const res = await probe()
+                  if (res.result !== 'success') return res
+                }
+                return rtc.media?.publicV4
                   ? {
                       result: 'success' as const,
                       message: i18n(
@@ -847,9 +847,10 @@ server {
                         message: i18n(
                           'No public IPv4 published. Calls reach only your local network.',
                         ),
-                      },
+                      }
+              },
             },
-            requires: ['livekit'],
+            requires: ['livekit', 'lk-jwt'],
           }
         : null,
     )
