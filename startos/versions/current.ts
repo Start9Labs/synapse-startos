@@ -36,7 +36,8 @@ export const current = VersionInfo.of({
         for (const listener of config.listeners) {
           if (
             listener.resources.some(
-              ({ names }) => names.includes('federation') || names.includes('openid'),
+              ({ names }) =>
+                names.includes('federation') || names.includes('openid'),
             )
           ) {
             continue

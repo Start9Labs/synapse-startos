@@ -5,7 +5,10 @@ import {
   defaultLogLevel,
   homeserverLogConfig,
 } from './fileModels/homeserver.log.config'
-import { homeserverConfigPath, homeserverYaml } from './fileModels/homeserver.yml'
+import {
+  homeserverConfigPath,
+  homeserverYaml,
+} from './fileModels/homeserver.yml'
 import { storeJson } from './fileModels/store.json'
 import { i18n } from './i18n'
 import { matrixRtcConfigPath, prepareMatrixRtc } from './matrixRtc'

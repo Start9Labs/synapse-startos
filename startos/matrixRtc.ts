@@ -207,7 +207,8 @@ async function probeBackend(
   try {
     const response = await fetch(url, { signal: AbortSignal.timeout(1000) })
     await response.text()
-    if (response.ok) return { result: 'success' as const, message: readyMessage }
+    if (response.ok)
+      return { result: 'success' as const, message: readyMessage }
   } catch {}
   return { result: 'failure' as const, message: notReadyMessage }
 }
@@ -230,8 +231,8 @@ function callsHealth(effects: T.Effects, media: CallMedia | null) {
     effects,
     homeserverHostId,
     (host) =>
-      !!host?.bindings[nginxPort]?.interfaces[homeserverInterfaceId]?.addressInfo
-        .public.hostnames.length,
+      !!host?.bindings[nginxPort]?.interfaces[homeserverInterfaceId]
+        ?.addressInfo.public.hostnames.length,
   )
 
   return {
@@ -357,7 +358,12 @@ export async function prepareMatrixRtc(
     }),
     { mode: 0o600 },
   )
-  await configureLoopback(effects, serverName, nginxRootfs, await lkJwtSub.rootfs)
+  await configureLoopback(
+    effects,
+    serverName,
+    nginxRootfs,
+    await lkJwtSub.rootfs,
+  )
 
   return {
     synapseCommand: [

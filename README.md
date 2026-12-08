@@ -118,8 +118,8 @@ Within `homeserver.yaml`:
 | `experimental_features.msc4075_enabled` | `true`                                                                                                             | Adds the push rules that make a call ring                                                                                                                       |
 | `max_event_delay_duration`              | `24h`                                                                                                              | Turns on delayed events, which take a crashed caller out of a call; delegated to the authorization service the delay is an hour                                 |
 | `rc_delayed_event_mgmt`                 | 1/s, burst 20                                                                                                      | Each participant refreshes its scheduled leave event every few seconds; Synapse's burst is 5                                                                    |
-| `rc_message`                            | at least 0.5/s, burst 30                                                                                           | Calls exchange encryption keys in bursts. Turning calls off restores the saved limits, including custom values at or below the floor |
-| `app_service_config_files`              | saved list plus `/data/rtc/lk-jwt-service.yaml`                                                                    | Registers the authorization service alongside operator-managed appservices |
+| `rc_message`                            | at least 0.5/s, burst 30                                                                                           | Calls exchange encryption keys in bursts. Turning calls off restores the saved limits, including custom values at or below the floor                            |
+| `app_service_config_files`              | saved list plus `/data/rtc/lk-jwt-service.yaml`                                                                    | Registers the authorization service alongside operator-managed appservices                                                                                      |
 
 **Sized to the machine** — `caches.cache_autotuning`, defaulted to a quarter of system RAM and clamped between 1 and 2 GiB. Synapse evicts on whole-process allocated memory rather than cache size, so the threshold has to clear real usage; the clamp keeps it from being unreachable on a large machine, where an uncapped fraction would mean the guard never fires at all.
 
@@ -248,11 +248,11 @@ A service stuck starting is waiting further down the chain than the check you ar
 
 Three more while Element X Calls is on, independent of that chain, shown as one row:
 
-| Check     | Displayed         | Method                                                                                           |
-| --------- | ----------------- | ------------------------------------------------------------------------------------------------ |
-| `livekit` | Hidden            | Successful HTTP status from LiveKit's `/` on loopback 7880                                       |
-| `lk-jwt`  | Hidden            | Successful HTTP status from lk-jwt-service's `/healthz`; waits on `livekit`                      |
-| `calls`   | "Element X Calls" | Independently probes both backends, then checks the advertised media addresses and port          |
+| Check     | Displayed         | Method                                                                                  |
+| --------- | ----------------- | --------------------------------------------------------------------------------------- |
+| `livekit` | Hidden            | Successful HTTP status from LiveKit's `/` on loopback 7880                              |
+| `lk-jwt`  | Hidden            | Successful HTTP status from lk-jwt-service's `/healthz`; waits on `livekit`             |
+| `calls`   | "Element X Calls" | Independently probes both backends, then checks the advertised media addresses and port |
 
 **Element X Calls names a backend that is not ready.** When both are ready, it checks that Call Media uses port 7881 and that LiveKit has an address to advertise. It reports LAN-only media as a failure if the Homeserver interface is public, or as disabled otherwise. It does not verify that routers or firewalls pass traffic to the advertised address.
 
