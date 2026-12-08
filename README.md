@@ -154,10 +154,10 @@ The shared secret is read through a throwaway container that mounts only Coturn'
 
 Two interfaces, on separate hosts so they can carry separate domains, and a third while Element X Calls is on.
 
-| Interface       | Id           | Type | Port              | Description                              |
-| --------------- | ------------ | ---- | ----------------- | ---------------------------------------- |
-| Homeserver      | `homeserver` | api  | 80                | Your Matrix homeserver instance          |
-| Admin Dashboard | `admin`      | ui   | 8080              | The synapse-admin web dashboard          |
+| Interface       | Id           | Type | Port              | Description                                                        |
+| --------------- | ------------ | ---- | ----------------- | ------------------------------------------------------------------ |
+| Homeserver      | `homeserver` | api  | 80                | Your Matrix homeserver instance                                    |
+| Admin Dashboard | `admin`      | ui   | 8080              | The synapse-admin web dashboard                                    |
 | Call Media      | `rtc-media`  | api  | 7881, UDP and TCP | LiveKit's media; only while calls are on and port 7881 is assigned |
 
 None is masked.

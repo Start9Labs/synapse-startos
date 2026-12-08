@@ -787,7 +787,7 @@ export default {
     242: "Les appels annoncent une adresse publique de l'interface « Médias d'appel ».",
     243: "Les appels n'atteignent que votre réseau local. Pour appeler par internet, activez une adresse IPv4 publique sur l'interface « Médias d'appel » et redirigez le port ${port}, en TCP et en UDP.",
     244: "Aucune adresse publique n'est annoncée. Les appels n'atteignent que votre réseau local.",
-    245: "Libérez le port ${port} sur StartOS, puis désactivez et réactivez Appels Element X dans Configuration.",
+    245: 'Libérez le port ${port} sur StartOS, puis désactivez et réactivez Appels Element X dans Configuration.',
     246: "Activez une adresse IPv4 ou une adresse IPv6 globale sur l'interface « Médias d'appel ».",
     158: 'Annuaire des utilisateurs',
     159: "Permettre à vos utilisateurs de rechercher d'autres personnes par leur nom. Le désactiver supprime la recherche entièrement, y compris entre personnes de votre propre serveur.",
