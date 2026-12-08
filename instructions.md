@@ -213,4 +213,4 @@ Matrix end-to-end encryption keys live on your devices. If you sign out everywhe
 - **Set up cross-signing** so device-to-device verification carries across all your sessions.
 - **Set up Secure Backup** — your client encrypts your room keys and stores them on your Synapse server, unlocked with a Security Key or Security Phrase that you must save somewhere safe.
 
-Your encrypted message history lives on the server; StartOS backups of the Synapse package include it along with media, keys, and configuration.
+Your encrypted message history lives on the server; StartOS backups of the Synapse package include it along with media, keys, and configuration. Backups made before version 1.166.0:1 restore a database Synapse cannot open, so make a fresh backup after updating.

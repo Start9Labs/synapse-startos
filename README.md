@@ -263,6 +263,7 @@ A homeserver that is green but not federating is almost always the server name a
 Mixed, with one deliberate exclusion.
 
 - **`db` is dumped, not copied** — a logical `pg_dump`, authenticating with the password out of `homeserver.yaml`.
+- **Restore re-runs `initdb` with `--locale=C`.** Restore builds a fresh cluster and does not see the `POSTGRES_INITDB_ARGS` the postgres daemon gets, so `backups.ts` repeats the locale. Without it the cluster takes the image's `en_US.utf8`, and Synapse refuses the database (`IncorrectDatabaseSetup: incorrect collation`). A restore runs the s9pk stored in the backup, so backups made before 1.166.0:1 still restore broken; recover by recreating the database with `LC_COLLATE 'C' LC_CTYPE 'C'` from `template0` and piping `pg_dump -Fc synapse` into it with `pg_restore`, then swapping names.
 - **`main` is copied wholesale except `import/`** — so the signing key, `homeserver.yaml`, the media store, appservice registrations, the call authorization service's registration and `store.json`, with LiveKit's API key, all come back.
 - **`import/` is excluded on purpose.** A staged migration is input to the import action, not homeserver data, and its dump is the size of the whole database — leaving it in would grow every backup until you cleared the directory out by hand.
 
