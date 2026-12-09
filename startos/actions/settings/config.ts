@@ -11,10 +11,17 @@ import { optionalText } from '../../utils'
 const { InputSpec, Value } = sdk
 
 export const inputSpec = InputSpec.of({
-  turn: Value.toggle({
-    name: i18n('Voice and Video Calls'),
+  calls: Value.toggle({
+    name: i18n('Element X Calls'),
     description: i18n(
-      'Relay calls through the Coturn service so they connect when both parties are behind NAT or a restrictive firewall. Requires Coturn to be installed and running with a public domain of its own; until it is, calls fall back to a direct connection.',
+      'Run the call server for Element X voice and video calls. For calls over the internet, enable a public IPv4 address on the "Call Media" interface and forward the port it shows, TCP and UDP. Element X cannot call Element Classic, which uses the relay below.',
+    ),
+    default: false,
+  }),
+  turn: Value.toggle({
+    name: i18n('Element Classic Call Relay'),
+    description: i18n(
+      'Relay one-to-one calls from Element Classic and other older clients through the Coturn service, so they connect when both parties are behind NAT or a restrictive firewall. Requires Coturn to be installed and running with a public domain of its own; until it is, these calls fall back to a direct connection. Element X calls do not use it.',
     ),
     default: false,
   }),
@@ -83,18 +90,20 @@ export const config = sdk.Action.withInput(
   // optionally pre-fill the input form
   async ({ effects }) => {
     const turn = (await storeJson.read((s) => s.turn).const(effects)) ?? false
+    const calls = (await storeJson.read((s) => s.calls).const(effects)) ?? false
     const logLevel =
       (await homeserverLogConfig.read((c) => c.root.level).const(effects)) ??
       defaultLogLevel
     const yaml = await homeserverYaml.read().const(effects)
     if (!yaml) {
-      return { turn, log_level: logLevel }
+      return { calls, turn, log_level: logLevel }
     }
     const { admin_contact, presence, push, url_preview_enabled } = yaml
 
     return {
       admin_contact: optionalText(admin_contact),
       log_level: logLevel,
+      calls,
       turn,
       presence: presence.enabled,
       url_previews: url_preview_enabled,
@@ -104,9 +113,7 @@ export const config = sdk.Action.withInput(
 
   // the execution function
   async ({ effects, input }) => {
-    // `main` reads this, resolves the Coturn endpoint and renders the turn_*
-    // keys, so nothing here writes them directly.
-    await storeJson.merge(effects, { turn: input.turn })
+    await storeJson.merge(effects, { calls: input.calls, turn: input.turn })
     await homeserverLogConfig.merge(effects, {
       root: { level: input.log_level },
     })

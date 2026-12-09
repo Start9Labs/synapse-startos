@@ -1,15 +1,22 @@
 import { homeserverYaml } from './fileModels/homeserver.yml'
 import { sdk } from './sdk'
-import { importSubpath, postgresDb, postgresUser } from './utils'
+import {
+  importSubpath,
+  postgresDb,
+  postgresInitdbArgs,
+  postgresMountpoint,
+  postgresUser,
+} from './utils'
 
 export const { createBackup, restoreInit } = sdk.setupBackups(async () =>
   sdk.Backups.withPgDump({
     imageId: 'postgres',
     dbVolume: 'db',
-    mountpoint: '/var/lib/postgresql',
+    mountpoint: postgresMountpoint,
     pgdataPath: '/data',
     database: postgresDb,
     user: postgresUser,
+    initdbArgs: [...postgresInitdbArgs],
     password: async () => {
       const config = await homeserverYaml.read().once()
       if (!config) throw new Error('homeserver.yaml not found')

@@ -10,6 +10,7 @@
 - A **Matrix homeserver** (Synapse) exposed as the **Homeserver** interface — the endpoint your Matrix client connects to.
 - An **Admin Dashboard** interface running Ketesa (a Synapse-admin variant) for managing users, rooms, and federation.
 - A bundled PostgreSQL sidecar; you do not configure a database.
+- A call server for voice and video calls in Element X, switched on from the **Config** action. Turning it on adds a **Call Media** interface when a matching port is available.
 
 ## Getting set up
 
@@ -100,7 +101,7 @@ The **Admin Dashboard** interface opens Ketesa. Log in with the admin credential
 ### Actions
 
 - **Set Admin Password** — generate a new password for an administrator account. Use it to rotate the password or recover if you've lost it. Give it the account's username — the one it last set is filled in — or a username no one has yet to create another administrator; while Synapse is running, the result tells you when the username is new. It replaces that account's password and restarts Synapse to apply the new one; if the service is stopped, the password is applied the next time you start it. It never sets the password of an account that is deactivated or not an administrator: while Synapse is running it says so straight away, and while it is stopped the new password is not applied until you make that account an administrator again from the Admin Dashboard, signed in with one of your existing admin accounts.
-- **Config** — voice and video calls, presence, link previews, notification content, admin contact, and Synapse's log level. Warning is the default for a new server; Info records requests when troubleshooting. The proxy does not duplicate request logs, and routine database checkpoint messages are suppressed. Proxy errors and other database diagnostics are still logged independently of this setting.
+- **Config** — Element X calls, the call relay for Element Classic, presence, link previews, notification content, admin contact, and the log level for Synapse and its call server. Warning is the default for a new server; Info records requests when troubleshooting. The proxy does not duplicate request logs, and routine database checkpoint messages are suppressed. Proxy errors and other database diagnostics are still logged independently of this setting.
 - **Federation** — whether your server talks to other homeservers, which ones, and how large a room it will join.
 - **Media** — upload limit, how large an image can be and still get a thumbnail, which thumbnail sizes are prepared, and how long other servers' files are kept.
 - **Registration** — who may create an account, which rooms they join automatically, and whether guests may look around.
@@ -141,9 +142,22 @@ If a large room is already slowing your server down, delete it from the **Rooms*
 
 ### Voice and video calls
 
-Clients that support direct calls may need a relay when both participants are behind NAT or a strict firewall. Turn on **Voice and Video Calls** in the **Config** action to offer that relay. Install and start the separate **Coturn** service and give it a public domain. Without it, direct calls still work wherever the participants can connect to each other.
+Element X and Element Classic make calls in different ways, and cannot call each other. Set up the one your users have — or both.
 
-With federation enabled, Element Call and other MatrixRTC clients can join calls hosted by another homeserver. This package does not provide its own MatrixRTC media server. The Coturn setting does not enable MatrixRTC hosting.
+**Element X** — one-to-one and group calls go through a call server that runs alongside Synapse. Turn on **Element X Calls** in the **Config** action. **Call Media** uses port **7881**, or **17881** or **27881** if another service already has it, even for calls on your local network. If StartOS cannot assign any of those ports without remapping it, local hosting stays off and the **Element X Calls** check explains what to do: free one, then turn **Element X Calls** off and back on. For calls with anyone elsewhere, such as on mobile data:
+
+1. Open **Call Media** and enable its public IPv4 address.
+2. Forward the port **Call Media** shows to the same port on your server, for both **TCP and UDP**. StartOS's port check only tests TCP, so it can report the port open while UDP is still blocked.
+
+The **Element X Calls** check shows whether the call backend is ready and whether it advertises a public media address. It does not verify the router forward. A public IPv6 address can serve clients with IPv6 without an IPv4 forward. Calls can use at most one IPv4 and one global IPv6 address. If the check lists several public addresses of one family, leave only the one callers should use enabled on **Call Media**. If your homeserver has no public domain, so calls stay private, leave one private IPv4 enabled (or one global IPv6 if there is no IPv4): your home network's address for local callers, or your StartTunnel gateway's address for callers on that VPN. Calls cannot get out of networks that allow only web browsing, such as some workplace and hotel Wi-Fi.
+
+If your internet provider gives your home no public IPv4 of its own (carrier-grade NAT), your router cannot forward the port. Enable the Call Media interface's public IPv4 on a [StartTunnel](https://docs.start9.com/start-tunnel/) gateway instead and forward the port there; StartTunnel forwards carry both TCP and UDP.
+
+While the local Element X call backend is active, Synapse applies at least the message rate calls need. Turning calls off restores the limit saved under **Sending Messages** in **Rate Limits**.
+
+**Element Classic** and other older clients call directly between the two devices, which fails when both ends sit behind NAT or a strict firewall. Turning on **Element Classic Call Relay** in the **Config** action makes Synapse offer them a relay to fall back on. The relay is the separate **Coturn** service — install and start it, and give it a public domain of its own, as its own instructions describe. Until you do, these calls still work wherever a direct connection is possible, and the **Element Classic Call Relay** check reports that the relay is unavailable. Element X does not use Coturn.
+
+With federation enabled, Element Call and other MatrixRTC clients can also join calls hosted by another homeserver.
 
 ### Link previews and notification privacy
 
@@ -201,4 +215,4 @@ Matrix end-to-end encryption keys live on your devices. If you sign out everywhe
 - **Set up cross-signing** so device-to-device verification carries across all your sessions.
 - **Set up Secure Backup** — your client encrypts your room keys and stores them on your Synapse server, unlocked with a Security Key or Security Phrase that you must save somewhere safe.
 
-Your encrypted message history lives on the server; StartOS backups of the Synapse package include it along with media, keys, and configuration.
+Your encrypted message history lives on the server; StartOS backups of the Synapse package include it along with media, keys, and configuration. Make a fresh backup after updating to version 1.167.0:1. Older backups keep their original restore code, which can leave the restored homeserver unable to start.

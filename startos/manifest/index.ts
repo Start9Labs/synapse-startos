@@ -30,5 +30,17 @@ export const manifest = setupManifest({
       },
       arch: ['x86_64', 'aarch64'],
     },
+    livekit: {
+      source: {
+        dockerTag: 'livekit/livekit-server:v1.13.11',
+      },
+      arch: ['x86_64', 'aarch64'],
+    },
+    'lk-jwt-service': {
+      source: {
+        dockerTag: 'ghcr.io/element-hq/lk-jwt-service:0.10.0',
+      },
+      arch: ['x86_64', 'aarch64'],
+    },
   },
 })

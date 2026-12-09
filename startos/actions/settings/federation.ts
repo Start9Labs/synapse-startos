@@ -1,4 +1,7 @@
-import { homeserverYaml } from '../../fileModels/homeserver.yml'
+import {
+  clientResourceNames,
+  homeserverYaml,
+} from '../../fileModels/homeserver.yml'
 import { i18n } from '../../i18n'
 import { sdk } from '../../sdk'
 
@@ -113,10 +116,9 @@ export const federation = sdk.Action.withInput(
       throw 'Listeners missing from homeserver.yaml'
     }
 
-    listeners[0].resources[0].names =
-      input.federation.selection === 'disabled'
-        ? ['client']
-        : ['client', 'federation']
+    listeners[0].resources[0].names = clientResourceNames(
+      input.federation.selection === 'enabled',
+    )
 
     await homeserverYaml.merge(effects, {
       listeners,

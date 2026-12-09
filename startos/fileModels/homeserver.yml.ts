@@ -3,6 +3,7 @@ import { totalmem } from 'os'
 import { sdk } from '../sdk'
 import {
   homeserverPort,
+  mountpoint,
   placeholderServerName,
   postgresDb,
   postgresUser,
@@ -58,9 +59,18 @@ const dbDefault = {
   },
   name: 'psycopg2' as const,
 }
+const resourceNames = ['client', 'federation', 'openid'] as const
+type ResourceName = (typeof resourceNames)[number]
+
+// Disabling federation keeps OpenID on the client listener.
+export const clientResourceNames = (federation: boolean): ResourceName[] => [
+  'client',
+  federation ? 'federation' : 'openid',
+]
+
 const resourceDefault = {
   compress: false,
-  names: ['client'] as ('client' | 'federation')[],
+  names: clientResourceNames(false),
 }
 const listenerDefault = {
   bind_addresses: ['::1', '127.0.0.1'],
@@ -91,9 +101,7 @@ const dbShape = z
 const resourceShape = z
   .looseObject({
     compress: z.boolean().catch(resourceDefault.compress),
-    names: z
-      .array(z.enum(['client', 'federation']))
-      .catch(resourceDefault.names),
+    names: z.array(z.enum(resourceNames)).catch(resourceDefault.names),
   })
   .catch(resourceDefault)
 
@@ -388,10 +396,14 @@ const shape = z.looseObject({
   app_service_config_files: z.array(z.string()).catch([]),
 })
 
+const homeserverConfigSubpath = 'homeserver.yaml'
+export const homeserverConfigPath = `${mountpoint}/${homeserverConfigSubpath}`
+export type HomeserverConfig = z.infer<typeof shape>
+
 export const homeserverYaml = FileHelper.yaml(
   {
     base: sdk.volumes.main,
-    subpath: 'homeserver.yaml',
+    subpath: homeserverConfigSubpath,
   },
   shape,
 )

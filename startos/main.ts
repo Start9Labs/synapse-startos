@@ -1,10 +1,22 @@
 import { T } from '@start9labs/start-sdk'
 import { writeFile } from 'fs/promises'
 import { appserviceRegistrationYaml } from './fileModels/appserviceRegistration.yaml'
-import { homeserverLogConfig } from './fileModels/homeserver.log.config'
-import { homeserverYaml } from './fileModels/homeserver.yml'
+import {
+  defaultLogLevel,
+  homeserverLogConfig,
+} from './fileModels/homeserver.log.config'
+import {
+  homeserverConfigPath,
+  homeserverYaml,
+} from './fileModels/homeserver.yml'
 import { storeJson } from './fileModels/store.json'
 import { i18n } from './i18n'
+import {
+  callsHealth,
+  matrixRtcConfigPath,
+  prepareMatrixRtc,
+  readCallMedia,
+} from './matrixRtc'
 import { sdk } from './sdk'
 import {
   accountStanding,
@@ -20,6 +32,8 @@ import {
   mountpoint,
   nginxPort,
   postgresDb,
+  postgresInitdbArgs,
+  postgresMountpoint,
   postgresUser,
   psql,
   sqlLiteral,
@@ -133,9 +147,9 @@ export const main = sdk.setupMain(async ({ effects }) => {
     }
   }
 
-  const turn = (await storeJson.read((s) => s.turn).const(effects))
-    ? await resolveTurn()
-    : null
+  const turnOn = await storeJson.read((s) => s.turn).const(effects)
+  const turn = turnOn ? await resolveTurn() : null
+  const coturnStatus = sdk.getStatus(effects, { packageId: coturnId })
 
   await homeserverYaml.merge(effects, {
     email: smtpCredentials && {
@@ -155,9 +169,9 @@ export const main = sdk.setupMain(async ({ effects }) => {
     ip_range_whitelist: [await sdk.getOsIp(effects)],
   })
 
-  // Synapse reads its log config once at startup, so the level only takes
-  // effect on a restart — which this const watch is what triggers.
-  await homeserverLogConfig.read((c) => c.root.level).const(effects)
+  const logLevel = await homeserverLogConfig
+    .read((c) => c.root.level)
+    .const(effects)
 
   // Read from homeserver.yaml with const() to ensure service restart if the file changes
   const config = await homeserverYaml.read().const(effects)
@@ -186,6 +200,13 @@ export const main = sdk.setupMain(async ({ effects }) => {
 
   const pendingImport = await storeJson.read((s) => s.pendingImport).once()
 
+  const synapseSub = sdk.SubContainer.of(
+    effects,
+    { imageId: 'synapse' },
+    mount,
+    'synapse-sub',
+  )
+
   // create and configure nginx container
   const nginxSub = sdk.SubContainer.of(
     effects,
@@ -198,6 +219,23 @@ export const main = sdk.setupMain(async ({ effects }) => {
   )
 
   const nginxRootfs = await nginxSub.rootfs
+  const serverWellKnown = `location = /.well-known/matrix/server {
+        default_type application/json;
+        return 200 '{ "m.server": "${config.server_name}:443" }';
+    }`
+  const callsOn = await storeJson.read((s) => s.calls).const(effects)
+  const media = callsOn ? await readCallMedia(effects).const() : null
+  const rtc = media
+    ? await prepareMatrixRtc(effects, {
+        config,
+        media,
+        logLevel: logLevel ?? defaultLogLevel,
+        synapseRootfs: await synapseSub.rootfs,
+        nginxRootfs,
+        serverWellKnown,
+      })
+    : null
+
   await writeFile(
     `${nginxRootfs}/etc/nginx/conf.d/default.conf`,
     `server {
@@ -206,22 +244,22 @@ export const main = sdk.setupMain(async ({ effects }) => {
     server_name  _;
     access_log off;
 
-    location = /.well-known/matrix/server {
-        default_type application/json;
-        return 200 '{ "m.server": "${config.server_name}:443" }';
-    }
+    ${serverWellKnown}
 
+    # Browser clients on another origin — Element Web, Element Call — read
+    # this cross-origin, which the spec has servers allow.
     location = /.well-known/matrix/client {
         default_type application/json;
+        add_header Access-Control-Allow-Origin '*' always;
         return 200 '{ "m.homeserver": { "base_url": "https://${config.server_name}" } }';
     }
-
+${rtc?.nginxLocations ?? ''}
     location / {
-        proxy_pass http://localhost:8008;
+        proxy_pass http://localhost:${homeserverPort};
     }
 
     location ~* ^(\/_matrix|\/_synapse\/client|\/_synapse\/admin) {
-        proxy_pass http://localhost:8008;
+        proxy_pass http://localhost:${homeserverPort};
         client_max_body_size ${config.max_upload_size};
     }
 
@@ -230,7 +268,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
         root   /usr/share/nginx/html;
     }
 }
-
+${rtc?.nginxLoopbackServer ?? ''}
 server {
     listen       ${adminPort};
     listen       [::]:${adminPort};
@@ -247,6 +285,7 @@ server {
 
     location = /.well-known/matrix/client {
         default_type application/json;
+        add_header Access-Control-Allow-Origin '*' always;
         return 200 '{ "m.homeserver": { "base_url": "https://$http_host" } }';
     }
 
@@ -274,20 +313,13 @@ server {
    * Each daemon defines its own health check, which can optionally be exposed to the user.
    */
 
-  const synapseSub = sdk.SubContainer.of(
-    effects,
-    { imageId: 'synapse' },
-    mount,
-    'synapse-sub',
-  )
-
   const postgresSub = sdk.SubContainer.of(
     effects,
     { imageId: 'postgres' },
     sdk.Mounts.of().mountVolume({
       volume: sdk.volumes.db,
       subpath: null,
-      mountpoint: '/var/lib/postgresql',
+      mountpoint: postgresMountpoint,
       readonly: false,
     }),
     'postgres-sub',
@@ -296,7 +328,15 @@ server {
   return sdk.Daemons.of(effects)
     .addOneshot('chown', {
       subcontainer: synapseSub,
-      exec: { command: ['chown', '-R', '991:991', '/data'] },
+      exec: {
+        command: [
+          'chown',
+          '-R',
+          '991:991',
+          mountpoint,
+          ...(rtc ? [matrixRtcConfigPath] : []),
+        ],
+      },
       requires: [],
     })
     .addDaemon('postgres', {
@@ -312,7 +352,7 @@ server {
           POSTGRES_USER: postgresUser,
           POSTGRES_PASSWORD: config.database.args.password,
           POSTGRES_DB: postgresDb,
-          POSTGRES_INITDB_ARGS: '--encoding=UTF8 --locale=C',
+          POSTGRES_INITDB_ARGS: postgresInitdbArgs.join(' '),
         },
       },
       ready: {
@@ -387,7 +427,7 @@ server {
     })
     .addDaemon('synapse', {
       subcontainer: synapseSub,
-      exec: { command: ['/start.py'] },
+      exec: { command: rtc?.synapseCommand ?? ['/start.py'] },
       ready: {
         display: i18n('Homeserver'),
         gracePeriod: 15000,
@@ -428,7 +468,7 @@ server {
                 '-p',
                 pendingAdmin.password,
                 '-c',
-                '/data/homeserver.yaml',
+                homeserverConfigPath,
               ])
             ).stdout
               .toString()
@@ -441,7 +481,7 @@ server {
             const { exitCode, stdout, stderr } = await subc.exec([
               'register_new_matrix_user',
               '--config',
-              '/data/homeserver.yaml',
+              homeserverConfigPath,
               `--user=${pendingAdmin.username}`,
               '--password',
               pendingAdmin.password,
@@ -489,4 +529,39 @@ server {
       },
       requires: ['nginx'],
     })
+    .addDaemon('livekit', () => rtc?.livekit ?? null)
+    .addDaemon('lk-jwt', () => rtc?.lkJwt ?? null)
+    .addHealthCheck('calls', () =>
+      callsOn ? callsHealth(effects, media) : null,
+    )
+    .addHealthCheck('turn', () =>
+      turnOn
+        ? {
+            ready: {
+              display: i18n('Element Classic Call Relay'),
+              fn: async () => {
+                const status = turn?.uris.length
+                  ? await coturnStatus.once()
+                  : null
+                const running =
+                  status?.desired.main === 'running' && status.started !== null
+                return running
+                  ? {
+                      result: 'success' as const,
+                      message: i18n(
+                        'Synapse offers Element Classic calls the Coturn relay.',
+                      ),
+                    }
+                  : {
+                      result: 'failure' as const,
+                      message: i18n(
+                        'The Coturn relay is unavailable. Check that Coturn is running, has a public domain and publishes its relay credentials.',
+                      ),
+                    }
+              },
+            },
+            requires: ['synapse'],
+          }
+        : null,
+    )
 })

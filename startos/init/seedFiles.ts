@@ -1,9 +1,17 @@
 import { utils } from '@start9labs/start-sdk'
 import { homeserverLogConfig } from '../fileModels/homeserver.log.config'
 import { homeserverYaml } from '../fileModels/homeserver.yml'
+import {
+  createLkJwtRegistration,
+  lkJwtRegistrationYaml,
+} from '../fileModels/lkJwtRegistration.yaml'
 import { storeJson } from '../fileModels/store.json'
 import { sdk } from '../sdk'
 import { mount, placeholderServerName } from '../utils'
+
+// LiveKit API secrets must be at least 32 characters.
+const rtcSecret = () =>
+  utils.getDefaultString({ charset: 'a-z,A-Z,0-9', len: 48 })
 
 export const seedFiles = sdk.setupOnInit(async (effects, kind) => {
   await homeserverLogConfig.merge(effects, {})
@@ -44,5 +52,30 @@ export const seedFiles = sdk.setupOnInit(async (effects, kind) => {
   } else {
     await storeJson.merge(effects, {})
     await homeserverYaml.merge(effects, {})
+  }
+
+  // The call backend's credentials, minted once on whichever start first
+  // lacks them, whether or not calls are on yet: switching calls on is then
+  // only a restart. Read once — init re-runs on any change it `.const()`s,
+  // and these are written here.
+  const store = await storeJson.read().once()
+  if (!store?.livekitKey || !store.livekitSecret) {
+    await storeJson.merge(effects, {
+      livekitKey: `synapse-${utils.getDefaultString({ charset: 'a-z,0-9', len: 12 })}`,
+      livekitSecret: rtcSecret(),
+    })
+  }
+
+  // A registration that will not parse is replaced like a missing one: its
+  // tokens are only ever read back from this file.
+  const registration = await lkJwtRegistrationYaml
+    .read()
+    .once()
+    .catch(() => null)
+  if (!registration) {
+    await lkJwtRegistrationYaml.write(
+      effects,
+      createLkJwtRegistration(rtcSecret(), rtcSecret()),
+    )
   }
 })

@@ -63,6 +63,9 @@ export const nginxPort = 80
 export const adminPort = 8080
 export const postgresUser = 'synapse' as const
 export const postgresDb = 'synapse' as const
+export const postgresMountpoint = '/var/lib/postgresql'
+// Fresh and restored databases use the C locale Synapse accepts.
+export const postgresInitdbArgs = ['--encoding=UTF8', '--locale=C'] as const
 
 export const psql = (
   effects: T.Effects,
@@ -132,6 +135,13 @@ export const mount = sdk.Mounts.of().mountVolume({
   mountpoint,
   readonly: false,
 })
+
+// LiveKit advertises the port it binds, so internal and external must match.
+// Below 49152, where StartOS assigns unrequested ports.
+export const rtcMediaPorts = [7881, 17881, 27881]
+export const rtcMediaHostId = 'rtc-media'
+export const rtcMediaInterfaceId = 'rtc-media'
+export const lkJwtPort = 8090
 
 // The external Coturn package Synapse advertises to clients for TURN relay.
 export const coturnId = 'coturn'
