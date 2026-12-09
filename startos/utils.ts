@@ -136,8 +136,9 @@ export const mount = sdk.Mounts.of().mountVolume({
   readonly: false,
 })
 
-// LiveKit advertises the same UDP and TCP port it binds.
-export const rtcMediaPort = 7881
+// LiveKit advertises the port it binds, so internal and external must match.
+// Below 49152, where StartOS assigns unrequested ports.
+export const rtcMediaPorts = [7881, 17881, 27881]
 export const rtcMediaHostId = 'rtc-media'
 export const rtcMediaInterfaceId = 'rtc-media'
 export const lkJwtPort = 8090

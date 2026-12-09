@@ -3,7 +3,7 @@ import {
   clientResourceNames,
   homeserverYaml,
 } from '../fileModels/homeserver.yml'
-import { rtcMediaPort } from '../utils'
+import { storeJson } from '../fileModels/store.json'
 
 export const current = VersionInfo.of({
   version: '1.167.0:1',
@@ -12,7 +12,7 @@ export const current = VersionInfo.of({
 
 Adds voice and video calls for Element X.
 
-- New: **Element X Calls** in the Config action runs the call server Element X needs for one-to-one and group calls. It is off by default and needs port ${rtcMediaPort} on StartOS. For calls over the internet, enable a public IPv4 address on **Call Media** and forward port ${rtcMediaPort}, TCP and UDP.
+- New: **Element X Calls** in the Config action runs the call server Element X needs for one-to-one and group calls. It is on if the Coturn relay setting was on, and off otherwise. For calls over the internet, enable a public IPv4 address on **Call Media** and forward the port it shows, TCP and UDP.
 - The Coturn relay setting is now called **Element Classic Call Relay**. It only ever served calls from Element Classic and other older clients, which cannot call Element X.
 
 Updated Synapse to 1.167.0.
@@ -26,7 +26,7 @@ Full notes: https://github.com/element-hq/synapse/blob/v1.167.0/CHANGES.md`,
 
 Añade llamadas de voz y vídeo para Element X.
 
-- Nuevo: **Llamadas de Element X** en la acción Configuración ejecuta el servidor que Element X necesita para llamadas individuales y en grupo. Está desactivado de forma predeterminada y necesita el puerto ${rtcMediaPort} en StartOS. Para llamar por internet, habilite una dirección IPv4 pública en **Medios de llamada** y redirija el puerto ${rtcMediaPort}, TCP y UDP.
+- Nuevo: **Llamadas de Element X** en la acción Configuración ejecuta el servidor que Element X necesita para llamadas individuales y en grupo. Queda activado si el ajuste del relé Coturn estaba activado, y desactivado en caso contrario. Para llamar por internet, habilite una dirección IPv4 pública en **Medios de llamada** y redirija el puerto que muestra, TCP y UDP.
 - El ajuste del relé Coturn ahora se llama **Relé de llamadas de Element Classic**. Solo ha servido siempre a las llamadas de Element Classic y otros clientes antiguos, que no pueden llamar a Element X.
 
 Actualiza Synapse a 1.167.0.
@@ -40,7 +40,7 @@ Notas completas: https://github.com/element-hq/synapse/blob/v1.167.0/CHANGES.md`
 
 Fügt Sprach- und Videoanrufe für Element X hinzu.
 
-- Neu: **Element-X-Anrufe** in der Aktion „Konfiguration“ betreibt den Anrufserver für Einzel- und Gruppenanrufe. Er ist standardmäßig aus und benötigt Port ${rtcMediaPort} auf StartOS. Für Internetanrufe aktivieren Sie eine öffentliche IPv4-Adresse unter **Anrufmedien** und leiten Port ${rtcMediaPort} für TCP und UDP weiter.
+- Neu: **Element-X-Anrufe** in der Aktion „Konfiguration“ betreibt den Anrufserver für Einzel- und Gruppenanrufe. Er ist eingeschaltet, wenn die Coturn-Relay-Einstellung eingeschaltet war, sonst aus. Für Internetanrufe aktivieren Sie eine öffentliche IPv4-Adresse unter **Anrufmedien** und leiten den dort angezeigten Port für TCP und UDP weiter.
 - Die Coturn-Relay-Einstellung heißt jetzt **Anruf-Relay für Element Classic**. Sie hat immer nur Anrufe aus Element Classic und anderen älteren Clients bedient, die Element X nicht anrufen können.
 
 Aktualisiert Synapse auf 1.167.0.
@@ -54,7 +54,7 @@ Vollständige Hinweise: https://github.com/element-hq/synapse/blob/v1.167.0/CHAN
 
 Dodaje połączenia głosowe i wideo dla Element X.
 
-- Nowość: **Połączenia Element X** w akcji Konfiguracja uruchamia serwer rozmów indywidualnych i grupowych. Jest domyślnie wyłączony i wymaga portu ${rtcMediaPort} w StartOS. Aby dzwonić przez internet, włącz publiczny adres IPv4 w **Mediach połączeń** i przekieruj port ${rtcMediaPort}, TCP i UDP.
+- Nowość: **Połączenia Element X** w akcji Konfiguracja uruchamia serwer rozmów indywidualnych i grupowych. Jest włączony, jeśli ustawienie przekaźnika Coturn było włączone, a w przeciwnym razie wyłączony. Aby dzwonić przez internet, włącz publiczny adres IPv4 w **Mediach połączeń** i przekieruj pokazany tam port, TCP i UDP.
 - Ustawienie przekaźnika Coturn nazywa się teraz **Przekaźnik połączeń Element Classic**. Zawsze obsługiwało tylko połączenia z Element Classic i innych starszych klientów, które nie mogą dzwonić do Element X.
 
 Aktualizuje Synapse do 1.167.0.
@@ -68,7 +68,7 @@ Pełne informacje: https://github.com/element-hq/synapse/blob/v1.167.0/CHANGES.m
 
 Ajoute les appels vocaux et vidéo pour Element X.
 
-- Nouveau : **Appels Element X** dans l'action Configuration lance le serveur d'appels individuels et de groupe. Il est désactivé par défaut et nécessite le port ${rtcMediaPort} sur StartOS. Pour appeler par internet, activez une adresse IPv4 publique dans **Médias d'appel** et redirigez le port ${rtcMediaPort}, en TCP et en UDP.
+- Nouveau : **Appels Element X** dans l'action Configuration lance le serveur d'appels individuels et de groupe. Il est activé si le réglage du relais Coturn l'était, et désactivé sinon. Pour appeler par internet, activez une adresse IPv4 publique dans **Médias d'appel** et redirigez le port qu'elle indique, en TCP et en UDP.
 - Le réglage du relais Coturn s'appelle désormais **Relais d'appels Element Classic**. Il n'a jamais servi qu'aux appels d'Element Classic et d'autres clients plus anciens, qui ne peuvent pas appeler Element X.
 
 Met à jour Synapse vers 1.167.0.
@@ -81,6 +81,9 @@ Notes complètes : https://github.com/element-hq/synapse/blob/v1.167.0/CHANGES.m
   },
   migrations: {
     up: async ({ effects }) => {
+      if (await storeJson.read((s) => s.turn).once()) {
+        await storeJson.merge(effects, { calls: true })
+      }
       await homeserverYaml.update(effects, (config) => {
         if (!config) return null
         let changed = false

@@ -199,7 +199,7 @@ const dict = {
   'Allow Publishing to the Room List': 229,
   'Let room moderators publish their rooms to the room list. Requires Allow Searching the Room List. Replaces any per-user or per-room publication rules with a single allow or deny rule.': 230,
   'Element X Calls': 231,
-  'Run the call server for Element X voice and video calls. For calls over the internet, enable a public IPv4 address on the "Call Media" interface and forward port ${port}, TCP and UDP. Element X cannot call Element Classic, which uses the relay below.': 232,
+  'Run the call server for Element X voice and video calls. For calls over the internet, enable a public IPv4 address on the "Call Media" interface and forward the port it shows, TCP and UDP. Element X cannot call Element Classic, which uses the relay below.': 232,
   'Call Media': 233,
   'Audio and video for Element X calls, over UDP and TCP on the same port': 234,
   'The call media server is ready': 236,
@@ -209,8 +209,10 @@ const dict = {
   'Calls advertise a public address on the Call Media interface.': 242,
   'Calls reach only your local network. For calls over the internet, enable a public IPv4 address on the "Call Media" interface and forward port ${port}, TCP and UDP.': 243,
   'No public address is advertised. Calls reach only your local network.': 244,
-  'Free port ${port} on StartOS, then turn Element X Calls off and on in Config.': 245,
+  'Ports ${ports} are all in use on StartOS. Free one, then turn Element X Calls off and on in Config.': 245,
   'Enable an IPv4 or global IPv6 address on the Call Media interface.': 246,
+  'Synapse offers Element Classic calls the Coturn relay.': 247,
+  'No relay is offered yet. Install and start Coturn, and give it a public domain.': 248,
 } as const
 
 export type I18nKey = keyof typeof dict

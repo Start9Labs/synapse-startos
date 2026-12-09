@@ -10,7 +10,7 @@
 - A **Matrix homeserver** (Synapse) exposed as the **Homeserver** interface — the endpoint your Matrix client connects to.
 - An **Admin Dashboard** interface running Ketesa (a Synapse-admin variant) for managing users, rooms, and federation.
 - A bundled PostgreSQL sidecar; you do not configure a database.
-- A call server for voice and video calls in Element X, switched on from the **Config** action. Turning it on adds a **Call Media** interface when port 7881 is available.
+- A call server for voice and video calls in Element X, switched on from the **Config** action. Turning it on adds a **Call Media** interface.
 
 ## Getting set up
 
@@ -144,10 +144,10 @@ If a large room is already slowing your server down, delete it from the **Rooms*
 
 Element X and Element Classic make calls in different ways, and cannot call each other. Set up the one your users have — or both.
 
-**Element X** — one-to-one and group calls go through a call server that runs alongside Synapse. Turn on **Element X Calls** in the **Config** action. **Call Media** needs port **7881** on StartOS, even for calls on your local network. If the interface does not appear because the port is taken, free 7881, then turn **Element X Calls** off and back on. For calls with anyone elsewhere, such as on mobile data:
+**Element X** — one-to-one and group calls go through a call server that runs alongside Synapse. Turn on **Element X Calls** in the **Config** action. **Call Media** uses port **7881**, or **17881** or **27881** if another service already has it, even for calls on your local network. If all three are taken, the interface does not appear and the **Element X Calls** check says so: free one, then turn **Element X Calls** off and back on. For calls with anyone elsewhere, such as on mobile data:
 
 1. Open **Call Media** and enable its public IPv4 address.
-2. Forward port **7881** to port **7881** on your server, for both **TCP and UDP**. StartOS's port check only tests TCP, so it can report the port open while UDP is still blocked.
+2. Forward the port **Call Media** shows to the same port on your server, for both **TCP and UDP**. StartOS's port check only tests TCP, so it can report the port open while UDP is still blocked.
 
 The **Element X Calls** check shows whether the call backend is ready and whether it advertises a public media address. It does not verify the router forward. A public IPv6 address can serve clients with IPv6 without an IPv4 forward. Calls cannot get out of networks that allow only web browsing, such as some workplace and hotel Wi-Fi.
 
@@ -155,7 +155,7 @@ If your internet provider gives your home no public IPv4 of its own (carrier-gra
 
 While Element X Calls is on, Synapse applies at least the message rate calls need. Turning calls off restores the limit saved under **Sending Messages** in **Rate Limits**.
 
-**Element Classic** and other older clients call directly between the two devices, which fails when both ends sit behind NAT or a strict firewall. Turning on **Element Classic Call Relay** in the **Config** action makes Synapse offer them a relay to fall back on. The relay is the separate **Coturn** service — install and start it, and give it a public domain of its own, as its own instructions describe. Until you do, these calls still work wherever a direct connection is possible. Element X does not use Coturn.
+**Element Classic** and other older clients call directly between the two devices, which fails when both ends sit behind NAT or a strict firewall. Turning on **Element Classic Call Relay** in the **Config** action makes Synapse offer them a relay to fall back on. The relay is the separate **Coturn** service — install and start it, and give it a public domain of its own, as its own instructions describe. Until you do, these calls still work wherever a direct connection is possible, and the **Element Classic Call Relay** check says what is missing. Element X does not use Coturn.
 
 With federation enabled, Element Call and other MatrixRTC clients can also join calls hosted by another homeserver.
 

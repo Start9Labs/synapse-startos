@@ -5,9 +5,8 @@ import {
 import { homeserverYaml } from '../../fileModels/homeserver.yml'
 import { storeJson } from '../../fileModels/store.json'
 import { i18n } from '../../i18n'
-import { retryCallMediaPort } from '../../interfaces'
 import { sdk } from '../../sdk'
-import { optionalText, rtcMediaPort } from '../../utils'
+import { optionalText } from '../../utils'
 
 const { InputSpec, Value } = sdk
 
@@ -15,8 +14,7 @@ export const inputSpec = InputSpec.of({
   calls: Value.toggle({
     name: i18n('Element X Calls'),
     description: i18n(
-      'Run the call server for Element X voice and video calls. For calls over the internet, enable a public IPv4 address on the "Call Media" interface and forward port ${port}, TCP and UDP. Element X cannot call Element Classic, which uses the relay below.',
-      { port: String(rtcMediaPort) },
+      'Run the call server for Element X voice and video calls. For calls over the internet, enable a public IPv4 address on the "Call Media" interface and forward the port it shows, TCP and UDP. Element X cannot call Element Classic, which uses the relay below.',
     ),
     default: false,
   }),
@@ -115,9 +113,6 @@ export const config = sdk.Action.withInput(
 
   // the execution function
   async ({ effects, input }) => {
-    if (input.calls && !(await storeJson.read((s) => s.calls).once())) {
-      await retryCallMediaPort(effects)
-    }
     await storeJson.merge(effects, { calls: input.calls, turn: input.turn })
     await homeserverLogConfig.merge(effects, {
       root: { level: input.log_level },

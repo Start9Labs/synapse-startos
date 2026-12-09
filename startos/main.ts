@@ -142,9 +142,8 @@ export const main = sdk.setupMain(async ({ effects }) => {
     }
   }
 
-  const turn = (await storeJson.read((s) => s.turn).const(effects))
-    ? await resolveTurn()
-    : null
+  const turnOn = await storeJson.read((s) => s.turn).const(effects)
+  const turn = turnOn ? await resolveTurn() : null
 
   await homeserverYaml.merge(effects, {
     email: smtpCredentials && {
@@ -524,4 +523,28 @@ server {
     .addDaemon('livekit', () => rtc?.livekit ?? null)
     .addDaemon('lk-jwt', () => rtc?.lkJwt ?? null)
     .addHealthCheck('calls', () => rtc?.health ?? null)
+    .addHealthCheck('turn', () =>
+      turnOn
+        ? {
+            ready: {
+              display: i18n('Element Classic Call Relay'),
+              fn: () =>
+                turn?.uris.length
+                  ? {
+                      result: 'success' as const,
+                      message: i18n(
+                        'Synapse offers Element Classic calls the Coturn relay.',
+                      ),
+                    }
+                  : {
+                      result: 'failure' as const,
+                      message: i18n(
+                        'No relay is offered yet. Install and start Coturn, and give it a public domain.',
+                      ),
+                    },
+            },
+            requires: [],
+          }
+        : null,
+    )
 })
