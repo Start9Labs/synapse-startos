@@ -1,8 +1,17 @@
 import { FileHelper, smtpShape, z } from '@start9labs/start-sdk'
 import { sdk } from '../sdk'
+import { optionalText } from '../utils'
 
 const shape = z.looseObject({
-  smtp: smtpShape,
+  smtp: smtpShape.transform((smtp) => {
+    if (smtp.selection === 'system') {
+      smtp.value.customFrom = optionalText(smtp.value.customFrom)
+    } else if (smtp.selection === 'custom') {
+      const credentials = smtp.value.provider.value
+      credentials.password = optionalText(credentials.password)
+    }
+    return smtp
+  }),
   adminUsername: z.string().catch('admin').default('admin'),
   pendingAdminPassword: z.string().nullable().catch(null).default(null),
   turn: z.boolean().catch(false).default(false),
