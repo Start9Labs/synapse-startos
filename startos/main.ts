@@ -11,7 +11,12 @@ import {
 } from './fileModels/homeserver.yml'
 import { storeJson } from './fileModels/store.json'
 import { i18n } from './i18n'
-import { matrixRtcConfigPath, prepareMatrixRtc } from './matrixRtc'
+import {
+  callsHealth,
+  matrixRtcConfigPath,
+  prepareMatrixRtc,
+  readCallMedia,
+} from './matrixRtc'
 import { sdk } from './sdk'
 import {
   accountStanding,
@@ -144,6 +149,7 @@ export const main = sdk.setupMain(async ({ effects }) => {
 
   const turnOn = await storeJson.read((s) => s.turn).const(effects)
   const turn = turnOn ? await resolveTurn() : null
+  const coturnStatus = sdk.getStatus(effects, { packageId: coturnId })
 
   await homeserverYaml.merge(effects, {
     email: smtpCredentials && {
@@ -217,9 +223,12 @@ export const main = sdk.setupMain(async ({ effects }) => {
         default_type application/json;
         return 200 '{ "m.server": "${config.server_name}:443" }';
     }`
-  const rtc = (await storeJson.read((s) => s.calls).const(effects))
+  const callsOn = await storeJson.read((s) => s.calls).const(effects)
+  const media = callsOn ? await readCallMedia(effects).const() : null
+  const rtc = media
     ? await prepareMatrixRtc(effects, {
         config,
+        media,
         logLevel: logLevel ?? defaultLogLevel,
         synapseRootfs: await synapseSub.rootfs,
         nginxRootfs,
@@ -522,14 +531,21 @@ server {
     })
     .addDaemon('livekit', () => rtc?.livekit ?? null)
     .addDaemon('lk-jwt', () => rtc?.lkJwt ?? null)
-    .addHealthCheck('calls', () => rtc?.health ?? null)
+    .addHealthCheck('calls', () =>
+      callsOn ? callsHealth(effects, media) : null,
+    )
     .addHealthCheck('turn', () =>
       turnOn
         ? {
             ready: {
               display: i18n('Element Classic Call Relay'),
-              fn: () =>
-                turn?.uris.length
+              fn: async () => {
+                const status = turn?.uris.length
+                  ? await coturnStatus.once()
+                  : null
+                const running =
+                  status?.desired.main === 'running' && status.started !== null
+                return running
                   ? {
                       result: 'success' as const,
                       message: i18n(
@@ -539,11 +555,12 @@ server {
                   : {
                       result: 'failure' as const,
                       message: i18n(
-                        'No relay is offered yet. Install and start Coturn, and give it a public domain.',
+                        'The Coturn relay is unavailable. Check that Coturn is running, has a public domain and publishes its relay credentials.',
                       ),
-                    },
+                    }
+              },
             },
-            requires: [],
+            requires: ['synapse'],
           }
         : null,
     )

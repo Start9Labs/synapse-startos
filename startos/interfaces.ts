@@ -18,38 +18,56 @@ export const homeserverInterfaceId = 'homeserver'
 export const adminHostId = 'admin'
 export const adminInterfaceId = 'admin'
 
-// StartOS never moves a refused binding to its preferred port, so each refused
-// candidate is retired and the next one bound until one is granted as itself.
-async function bindCallMedia(effects: T.Effects) {
-  const stored = await storeJson.read((s) => s.rtcMediaPort).once()
+export const matchingCallMediaPorts = (host: T.Host | null) =>
+  rtcMediaPorts.filter(
+    (port) => host?.bindings[port]?.net.assignedPort === port,
+  )
+
+const bindCallMediaPort = (effects: T.Effects, port: number) =>
+  sdk.MultiHost.of(effects, rtcMediaHostId).bindPort(port, {
+    protocol: null,
+    preferredExternalPort: port,
+    secure: { ssl: false },
+    addSsl: null,
+  })
+
+const hasMatchingPort = (effects: T.Effects, port: number) =>
+  sdk.host
+    .getOwn(effects, rtcMediaHostId, (host) =>
+      matchingCallMediaPorts(host).includes(port),
+    )
+    .once()
+
+// Retrying preserves an existing matching binding and its address choices.
+async function reserveCallMediaPort(effects: T.Effects) {
+  const host = await sdk.host.getOwn(effects, rtcMediaHostId).once()
+  const [reserved] = matchingCallMediaPorts(host)
+  if (reserved !== undefined) return reserved
+
   const multi = sdk.MultiHost.of(effects, rtcMediaHostId)
-  const candidates = stored
-    ? [stored, ...rtcMediaPorts.filter((p) => p !== stored)]
-    : rtcMediaPorts
-  for (const port of candidates) {
-    const origin = await multi.bindPort(port, {
-      protocol: null,
-      preferredExternalPort: port,
-      secure: { ssl: false },
-      addSsl: null,
-    })
-    const granted = (
-      await sdk.getServicePortForward(effects, {
-        hostId: rtcMediaHostId,
-        internalPort: port,
-      })
-    )?.assignedPort
-    if (granted === port) {
-      if (port !== stored)
-        await storeJson.merge(effects, { rtcMediaPort: port })
-      return origin
-    }
+  for (const port of rtcMediaPorts) {
+    if (host?.bindings[port]) await multi.retirePort(port)
+    await bindCallMediaPort(effects, port)
+    if (await hasMatchingPort(effects, port)) return port
     await multi.retirePort(port)
   }
   return null
 }
 
-export const setInterfaces = sdk.setupInterfaces(async ({ effects }) => {
+export const setInterfaces = sdk.setupOnInit(async (effects) => {
+  const calls = await storeJson.read((s) => s.calls).const(effects)
+  // The SDK rejects a retirement inside interface reconciliation.
+  const port = calls ? await reserveCallMediaPort(effects) : null
+  const publish = sdk.setupInterfaces(({ effects }) =>
+    publishInterfaces(effects, port),
+  )
+  await publish(effects)
+})
+
+async function publishInterfaces(
+  effects: T.Effects,
+  callMediaPort: number | null,
+) {
   // ** homeserver **
   const homeserverMulti = sdk.MultiHost.of(effects, homeserverHostId)
   const homeserverMultiOrigin = await homeserverMulti.bindPort(nginxPort, {
@@ -88,11 +106,10 @@ export const setInterfaces = sdk.setupInterfaces(async ({ effects }) => {
   const receipts = [homeserverReceipt, adminReceipt]
 
   // ** call media **
-  const calls = (await storeJson.read((s) => s.calls).const(effects)) ?? false
-  if (!calls) return receipts
+  if (callMediaPort === null) return receipts
 
-  const rtcMediaOrigin = await bindCallMedia(effects)
-  if (!rtcMediaOrigin) return receipts
+  const rtcMediaOrigin = await bindCallMediaPort(effects, callMediaPort)
+  if (!(await hasMatchingPort(effects, callMediaPort))) return receipts
 
   const rtcMediaReceipt = await rtcMediaOrigin.export([
     sdk.createInterface(effects, {
@@ -111,7 +128,7 @@ export const setInterfaces = sdk.setupInterfaces(async ({ effects }) => {
   ])
 
   return [...receipts, rtcMediaReceipt]
-})
+}
 
 /** The domains the user has added to the Homeserver interface. */
 export const homeserverHostnames = (effects: T.Effects) =>

@@ -15,11 +15,8 @@ const shape = z.looseObject({
   adminUsername: z.string().catch('admin').default('admin'),
   pendingAdminPassword: z.string().nullable().catch(null).default(null),
   turn: z.boolean().catch(false).default(false),
-  // Element X calls: the bundled LiveKit server and its authorization
-  // service. Off until switched on in the Config action.
+  // An upgrade enables calls for operators who enabled the Classic relay.
   calls: z.boolean().catch(false).default(false),
-  // The Call Media port StartOS granted as itself; setInterfaces settles it.
-  rtcMediaPort: z.number().optional().catch(undefined),
   // LiveKit's API key pair, minted by init on the first start that lacks it.
   // The authorization service signs call tokens with it and LiveKit verifies
   // them, so both read it from here.

@@ -112,7 +112,7 @@ const dict = {
   Burst: 129,
   'How many are allowed in quick succession before the sustained rate starts applying.': 130,
   'Rate Limits': 131,
-  "Synapse slows down anyone who sends, joins, invites or signs in too quickly. Bots and bulk operations hit the stock limits almost immediately.\n- Normal: Synapse's stock limits, which suit a server open to strangers\n- Relaxed: looser limits on sending messages, joining rooms and downloading files from other servers, for a private server among people you know\n- Custom: set any of them yourself, starting from Synapse's own values\n\nWhile Element X Calls is on, Sending Messages is never held below 0.5 per second with a burst of 30, whichever you pick: calls exchange encryption keys in bursts.": 132,
+  "Synapse slows down anyone who sends, joins, invites or signs in too quickly. Bots and bulk operations hit the stock limits almost immediately.\n- Normal: Synapse's stock limits, which suit a server open to strangers\n- Relaxed: looser limits on sending messages, joining rooms and downloading files from other servers, for a private server among people you know\n- Custom: set any of them yourself, starting from Synapse's own values\n\nWhile the local Element X call backend is active, Sending Messages is never held below 0.5 per second with a burst of 30, whichever you pick: calls exchange encryption keys in bursts.": 132,
   Normal: 134,
   Relaxed: 135,
   Custom: 136,
@@ -209,10 +209,10 @@ const dict = {
   'Calls advertise a public address on the Call Media interface.': 242,
   'Calls reach only your local network. For calls over the internet, enable a public IPv4 address on the "Call Media" interface and forward port ${port}, TCP and UDP.': 243,
   'No public address is advertised. Calls reach only your local network.': 244,
-  'Ports ${ports} are all in use on StartOS. Free one, then turn Element X Calls off and on in Config.': 245,
+  'Call Media has no matching port. Free one of ${ports}, then turn Element X Calls off and on in Config.': 245,
   'Enable an IPv4 or global IPv6 address on the Call Media interface.': 246,
   'Synapse offers Element Classic calls the Coturn relay.': 247,
-  'No relay is offered yet. Install and start Coturn, and give it a public domain.': 248,
+  'The Coturn relay is unavailable. Check that Coturn is running, has a public domain and publishes its relay credentials.': 248,
 } as const
 
 export type I18nKey = keyof typeof dict

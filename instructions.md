@@ -10,7 +10,7 @@
 - A **Matrix homeserver** (Synapse) exposed as the **Homeserver** interface — the endpoint your Matrix client connects to.
 - An **Admin Dashboard** interface running Ketesa (a Synapse-admin variant) for managing users, rooms, and federation.
 - A bundled PostgreSQL sidecar; you do not configure a database.
-- A call server for voice and video calls in Element X, switched on from the **Config** action. Turning it on adds a **Call Media** interface.
+- A call server for voice and video calls in Element X, switched on from the **Config** action. Turning it on adds a **Call Media** interface when a matching port is available.
 
 ## Getting set up
 
@@ -144,7 +144,7 @@ If a large room is already slowing your server down, delete it from the **Rooms*
 
 Element X and Element Classic make calls in different ways, and cannot call each other. Set up the one your users have — or both.
 
-**Element X** — one-to-one and group calls go through a call server that runs alongside Synapse. Turn on **Element X Calls** in the **Config** action. **Call Media** uses port **7881**, or **17881** or **27881** if another service already has it, even for calls on your local network. If all three are taken, the interface does not appear and the **Element X Calls** check says so: free one, then turn **Element X Calls** off and back on. For calls with anyone elsewhere, such as on mobile data:
+**Element X** — one-to-one and group calls go through a call server that runs alongside Synapse. Turn on **Element X Calls** in the **Config** action. **Call Media** uses port **7881**, or **17881** or **27881** if another service already has it, even for calls on your local network. If StartOS cannot assign any of those ports without remapping it, local hosting stays off and the **Element X Calls** check explains what to do: free one, then turn **Element X Calls** off and back on. For calls with anyone elsewhere, such as on mobile data:
 
 1. Open **Call Media** and enable its public IPv4 address.
 2. Forward the port **Call Media** shows to the same port on your server, for both **TCP and UDP**. StartOS's port check only tests TCP, so it can report the port open while UDP is still blocked.
@@ -153,9 +153,9 @@ The **Element X Calls** check shows whether the call backend is ready and whethe
 
 If your internet provider gives your home no public IPv4 of its own (carrier-grade NAT), your router cannot forward the port. Enable the Call Media interface's public IPv4 on a [StartTunnel](https://docs.start9.com/start-tunnel/) gateway instead and forward the port there; StartTunnel forwards carry both TCP and UDP.
 
-While Element X Calls is on, Synapse applies at least the message rate calls need. Turning calls off restores the limit saved under **Sending Messages** in **Rate Limits**.
+While the local Element X call backend is active, Synapse applies at least the message rate calls need. Turning calls off restores the limit saved under **Sending Messages** in **Rate Limits**.
 
-**Element Classic** and other older clients call directly between the two devices, which fails when both ends sit behind NAT or a strict firewall. Turning on **Element Classic Call Relay** in the **Config** action makes Synapse offer them a relay to fall back on. The relay is the separate **Coturn** service — install and start it, and give it a public domain of its own, as its own instructions describe. Until you do, these calls still work wherever a direct connection is possible, and the **Element Classic Call Relay** check says what is missing. Element X does not use Coturn.
+**Element Classic** and other older clients call directly between the two devices, which fails when both ends sit behind NAT or a strict firewall. Turning on **Element Classic Call Relay** in the **Config** action makes Synapse offer them a relay to fall back on. The relay is the separate **Coturn** service — install and start it, and give it a public domain of its own, as its own instructions describe. Until you do, these calls still work wherever a direct connection is possible, and the **Element Classic Call Relay** check reports that the relay is unavailable. Element X does not use Coturn.
 
 With federation enabled, Element Call and other MatrixRTC clients can also join calls hosted by another homeserver.
 
@@ -215,4 +215,4 @@ Matrix end-to-end encryption keys live on your devices. If you sign out everywhe
 - **Set up cross-signing** so device-to-device verification carries across all your sessions.
 - **Set up Secure Backup** — your client encrypts your room keys and stores them on your Synapse server, unlocked with a Security Key or Security Phrase that you must save somewhere safe.
 
-Your encrypted message history lives on the server; StartOS backups of the Synapse package include it along with media, keys, and configuration. Make a fresh backup after updating to version 1.166.0:1. Older backups keep their original restore code, which can leave the restored homeserver unable to start.
+Your encrypted message history lives on the server; StartOS backups of the Synapse package include it along with media, keys, and configuration. Make a fresh backup after updating to version 1.167.0:1. Older backups keep their original restore code, which can leave the restored homeserver unable to start.

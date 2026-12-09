@@ -1,4 +1,4 @@
-import { T, utils, YAML } from '@start9labs/start-sdk'
+import { T, YAML } from '@start9labs/start-sdk'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import type { LogLevel } from './fileModels/homeserver.log.config'
 import {
@@ -13,7 +13,11 @@ import {
 } from './fileModels/lkJwtRegistration.yaml'
 import { storeJson } from './fileModels/store.json'
 import { i18n } from './i18n'
-import { homeserverHostId, homeserverInterfaceId } from './interfaces'
+import {
+  homeserverHostId,
+  homeserverInterfaceId,
+  matchingCallMediaPorts,
+} from './interfaces'
 import { sdk } from './sdk'
 import {
   homeserverPort,
@@ -21,6 +25,7 @@ import {
   mountpoint,
   nginxPort,
   rtcMediaHostId,
+  rtcMediaInterfaceId,
   rtcMediaPorts,
 } from './utils'
 
@@ -42,6 +47,7 @@ const logLevels = {
 } as const
 
 type CallMedia = {
+  port: number
   public: boolean
   v4?: string
   v6?: string
@@ -91,35 +97,32 @@ function renderSynapseOverlay(
   })
 }
 
-function readMedia(effects: T.Effects, port: number) {
+export function readCallMedia(effects: T.Effects) {
   return sdk.host.getOwn(effects, rtcMediaHostId, (host): CallMedia | null => {
-    const binding = host?.bindings[port]
-    if (!host || !binding?.enabled || binding.net.assignedPort !== port)
-      return null
+    for (const port of matchingCallMediaPorts(host)) {
+      const binding = host?.bindings[port]
+      const iface = binding?.interfaces[rtcMediaInterfaceId]
+      if (!binding?.enabled || !iface) continue
 
-    // LiveKit rewrites ICE addresses, not ports.
-    const addresses = utils
-      .filledAddress(host, {
-        hostId: rtcMediaHostId,
-        internalPort: port,
-        username: null,
-        scheme: null,
-        sslScheme: null,
-        suffix: '',
+      // LiveKit rewrites ICE addresses, not ports.
+      const addresses = iface.addressInfo.nonLocal.filter({
+        predicate: (h) => h.port === port,
       })
-      .nonLocal.filter({ predicate: (h) => h.port === port })
-    const ipv4 = addresses.filter({ kind: 'ipv4' }).hostnames
-    const ipv6 = addresses
-      .filter({ kind: 'ipv6' })
-      .hostnames.filter((h) => /^[23]/.test(h.hostname))
-    const publicV4 = ipv4.find((h) => h.public)
-    const publicV6 = ipv6.find((h) => h.public)
+      const ipv4 = addresses.filter({ kind: 'ipv4' }).hostnames
+      const ipv6 = addresses
+        .filter({ kind: 'ipv6' })
+        .hostnames.filter((h) => /^[23]/.test(h.hostname))
+      const publicV4 = ipv4.find((h) => h.public)
+      const publicV6 = ipv6.find((h) => h.public)
 
-    return {
-      public: !!(publicV4 || publicV6),
-      v4: (publicV4 ?? ipv4[0])?.hostname,
-      v6: (publicV6 ?? ipv6[0])?.hostname,
+      return {
+        port,
+        public: !!(publicV4 || publicV6),
+        v4: (publicV4 ?? ipv4[0])?.hostname,
+        v6: (publicV6 ?? ipv6[0])?.hostname,
+      }
     }
+    return null
   })
 }
 
@@ -229,11 +232,7 @@ const lkJwtReady = () =>
     i18n('The call authorization service is not ready'),
   )
 
-function callsHealth(
-  effects: T.Effects,
-  media: CallMedia | null,
-  port: number,
-) {
+export function callsHealth(effects: T.Effects, media: CallMedia | null) {
   const homeserverPublic = sdk.host.getOwn(
     effects,
     homeserverHostId,
@@ -250,18 +249,18 @@ function callsHealth(
         failure: 5_000,
       }),
       fn: async () => {
-        for (const probe of [livekitReady, lkJwtReady]) {
-          const status = await probe()
-          if (status.result !== 'success') return status
-        }
         if (!media) {
           return {
             result: 'failure' as const,
             message: i18n(
-              'Ports ${ports} are all in use on StartOS. Free one, then turn Element X Calls off and on in Config.',
+              'Call Media has no matching port. Free one of ${ports}, then turn Element X Calls off and on in Config.',
               { ports: rtcMediaPorts.join(', ') },
             ),
           }
+        }
+        for (const probe of [livekitReady, lkJwtReady]) {
+          const status = await probe()
+          if (status.result !== 'success') return status
         }
         if (!media.v4 && !media.v6) {
           return {
@@ -284,7 +283,7 @@ function callsHealth(
             result: 'failure' as const,
             message: i18n(
               'Calls reach only your local network. For calls over the internet, enable a public IPv4 address on the "Call Media" interface and forward port ${port}, TCP and UDP.',
-              { port: String(port) },
+              { port: String(media.port) },
             ),
           }
         }
@@ -305,12 +304,14 @@ export async function prepareMatrixRtc(
   effects: T.Effects,
   {
     config,
+    media,
     logLevel,
     synapseRootfs,
     nginxRootfs,
     serverWellKnown,
   }: {
     config: HomeserverConfig
+    media: CallMedia
     logLevel: LogLevel
     synapseRootfs: string
     nginxRootfs: string
@@ -330,9 +331,6 @@ export async function prepareMatrixRtc(
   if (!keys) throw new Error('LiveKit API key missing from store.json')
   await lkJwtRegistrationYaml.read().const(effects)
 
-  const storedPort = await storeJson.read((s) => s.rtcMediaPort).const(effects)
-  const port = storedPort ?? rtcMediaPorts[0]
-  const media = storedPort ? await readMedia(effects, storedPort).const() : null
   const livekitSub = sdk.SubContainer.of(
     effects,
     { imageId: 'livekit' },
@@ -360,10 +358,10 @@ export async function prepareMatrixRtc(
   await writeFile(
     `${await livekitSub.rootfs}${livekitConfigPath}`,
     renderLivekitConfig({
-      port,
+      port: media.port,
       ...keys,
-      v4: media?.v4,
-      v6: media?.v6,
+      v4: media.v4,
+      v6: media.v6,
       logLevel: rtcLogLevel,
     }),
     { mode: 0o600 },
@@ -429,6 +427,5 @@ ${livekitLocation}
       ready: { display: null, fn: lkJwtReady },
       requires: ['livekit' as const],
     },
-    health: callsHealth(effects, media, port),
   }
 }

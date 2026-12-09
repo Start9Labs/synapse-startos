@@ -52,14 +52,14 @@ Five unmodified upstream images, plus one asset fetched at build time.
 | `gen-config`         | Temporary; the install-time `synapse generate`                |
 | `pg-restore`         | Temporary; restores a staged import                           |
 | `coturn-secret-read` | Temporary; reads Coturn's shared secret through its own mount |
-| `livekit-sub`        | LiveKit, the call media server; only while calls are on       |
+| `livekit-sub`        | LiveKit, the call media server; only with a local call backend |
 | `lk-jwt-sub`         | lk-jwt-service, the call authorization service; likewise      |
 
 Three oneshots bracket the daemons: `chown` hands `/data` to Synapse's uid, `restore-import` replays a staged database dump, and `apply-admin-password` applies a queued password once the homeserver answers.
 
 **nginx is what the outside world reaches, not Synapse.** Its server blocks are generated into the container's root filesystem at every start — so they track the current upload limit and cannot drift — and they serve the two `.well-known/matrix` documents Matrix federation and client discovery depend on — the client one with `Access-Control-Allow-Origin: *`, so a browser client on another origin can read it. Synapse's own port is never published.
 
-**Element X calls run on two more daemons, started only while the Config action's Element X Calls is on.** Element X calls through Element Call, which needs a LiveKit SFU and an authorization service that turns a Matrix login into a LiveKit token:
+**The local Element X backend starts only when calls are enabled and Call Media has an exported, matching port.** Element Call uses a LiveKit SFU and an authorization service that turns a Matrix login into a LiveKit token:
 
 - **LiveKit** listens for signalling and its API on loopback 7880, reached only through nginx at `/livekit/sfu/` on the Homeserver interface's domain, and carries media on the Call Media port — ICE over UDP and over TCP on the same number, published as the **Call Media** interface. It advertises up to one IPv4 and one global IPv6 address from the Call Media interface, preferring public addresses to LAN addresses. It cannot advertise a different port from the one it listens on. `room.auto_create` is off, so only the authorization service opens call rooms. Its config is rendered into the subcontainer's root filesystem at every start.
 - **lk-jwt-service** listens on loopback 8090, reached at `/livekit/jwt/` by clients and by Synapse, and runs as an appservice of this homeserver: Synapse forwards `/_matrix/client/*/rtc/livekit/*` to it after authenticating the caller, and it checks room membership before issuing a token. It also receives LiveKit's participant webhooks, so a caller whose app crashes is taken out of the call — on the VM test, about 80 seconds after the connection dropped. It keeps those pending leave events in memory, with no Redis, so one held across a restart of the service lapses to Element Call's own hour-long timer.
@@ -107,7 +107,7 @@ Within `homeserver.yaml`:
 
 **Derived** — `turn_uris` and `turn_shared_secret`, rendered by `main` from the Coturn dependency. Absent when Coturn has no public domain yet, which Synapse reads as "advertise no relay" rather than as an error. `ip_range_whitelist`, rendered by `main` as the container bridge gateway, so Synapse can post push notifications to a push gateway running in another package on this server (Element Web's); Synapse's own blocklist covers the whole private range and would otherwise drop them silently.
 
-**Runtime overlay** — while Element X Calls is on, Synapse reads `/etc/synapse-matrix-rtc.yaml` after `homeserver.yaml`. The overlay is regenerated in Synapse's root filesystem, not persisted on the volume. It adds the following settings without overwriting the operator's saved rate limits or appservice list:
+**Runtime overlay** — when the local call backend is available, Synapse reads `/etc/synapse-matrix-rtc.yaml` after `homeserver.yaml`. The overlay is regenerated in Synapse's root filesystem, not persisted on the volume. It adds the following settings without overwriting the operator's saved rate limits or appservice list:
 
 | Key                                     | Value                                                                                                              | Why                                                                                                                                                             |
 | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -153,7 +153,7 @@ The shared secret is read through a throwaway container that mounts only Coturn'
 
 ## Network Access and Interfaces
 
-Two interfaces, on separate hosts so they can carry separate domains, and a third while Element X Calls is on.
+Two interfaces, on separate hosts so they can carry separate domains, and a third for the local call backend.
 
 | Interface       | Id           | Type | Port                              | Description                                                                |
 | --------------- | ------------ | ---- | --------------------------------- | -------------------------------------------------------------------------- |
@@ -163,11 +163,11 @@ Two interfaces, on separate hosts so they can carry separate domains, and a thir
 
 None is masked.
 
-**Call Media's external port always equals its internal port**, for both TCP and UDP: 7881, or 17881 or 27881 when StartOS cannot grant it. Each interface pass binds the port `store.json` records first, then the others, retiring any binding StartOS assigns a different external port, and records the port granted; a granted binding keeps its address choices across restarts and the calls toggle. If all three are taken, the interface is not exported and the Element X Calls check names them: free one, then turn Element X Calls off and back on. The public IPv4 address is off until enabled; the interface can also publish a global IPv6 address. StartOS's reachability check only tests TCP. Call signalling and token requests ride the Homeserver interface's domain at `/livekit/sfu/` and `/livekit/jwt/`.
+**Call Media requires the same internal and external port**, for both TCP and UDP. Init reuses a matching StartOS reservation, preserving its port and address choices across restarts and the calls toggle. Without one, it tries 7881, 17881 and 27881, releasing remapped assignments before the interface pass. LiveKit uses the exported binding's port. If none matches, Synapse does not advertise a local call backend. Free one candidate, then turn Element X Calls off and back on to retry. The public IPv4 address is off until enabled; the interface can also publish a global IPv6 address. StartOS's reachability check only tests TCP. Call signalling and token requests ride the Homeserver interface's domain at `/livekit/sfu/` and `/livekit/jwt/`.
 
 **The homeserver interface is the one that matters for federation**, and the domain you attach to it has to match the server name you chose — that pairing is what other homeservers verify. The `.well-known/matrix/server` and `.well-known/matrix/client` documents are served from it automatically.
 
-Synapse answers the MSC4195 LiveKit token endpoints itself only when no appservice takes them. While Element X Calls is on, lk-jwt-service is that appservice and issues tokens for the bundled LiveKit. While it is off, Synapse issues tokens only for calls hosted by other homeservers, which needs federation. Coturn provides TURN relay for Element Classic's direct calls, not a MatrixRTC backend.
+Synapse answers the MSC4195 LiveKit token endpoints itself only when no appservice takes them. When the local backend is available, lk-jwt-service is that appservice and issues tokens for the bundled LiveKit. Otherwise Synapse issues tokens only for calls hosted by other homeservers, which needs federation. Coturn provides TURN relay for Element Classic's direct calls, not a MatrixRTC backend.
 
 **Port 8448 is deliberately not bound.** Federation rides 443 through the always-on `.well-known/matrix/server` delegation nginx serves, so the dedicated federation port would only ever catch peers holding a cached "no delegation" result — a one-hour window that arises only when importing a homeserver whose old host published none. Adding it back would mean a third interface and a router forward for every user, to cover a case the import procedure already closes.
 
@@ -207,11 +207,11 @@ Both run only while the service is stopped, and both are effectively one-time.
 
 Seven forms over `homeserver.yaml`, all available whether or not the service is running, all applied by the restart they trigger.
 
-- **Config** holds what is left once the rest were split out: Element X calls, the Element Classic call relay, presence, link previews, notification content, admin contact and log level. **Element X Calls**, off on a fresh install and turned on by an update where Element Classic Call Relay is on, starts LiveKit and lk-jwt-service, exports the Call Media interface and enables the runtime overlay; switching it off undoes all three. **Element Classic Call Relay** is the Coturn toggle, unchanged apart from its name. Log Level controls Synapse's loggers, and LiveKit and lk-jwt-service log at the same level; new installs default to Warning, and existing log levels are retained. nginx access logging is disabled on both interfaces, so Info records each request through Synapse rather than duplicating it through nginx. PostgreSQL checkpoint logging is disabled. nginx errors and other database diagnostics remain independent of Synapse's Log Level.
+- **Config** holds what is left once the rest were split out: Element X calls, the Element Classic call relay, presence, link previews, notification content, admin contact and log level. **Element X Calls** is off on a fresh install and turned on by an update where Element Classic Call Relay is on. It requests the Call Media interface and the local backend; without a matching port, the health check reports the conflict and the backend stays off. **Element Classic Call Relay** is the Coturn toggle, unchanged apart from its name. Log Level controls Synapse's loggers, and LiveKit and lk-jwt-service log at the same level; new installs default to Warning, and existing log levels are retained. nginx access logging is disabled on both interfaces, so Info records each request through Synapse rather than duplicating it through nginx. PostgreSQL checkpoint logging is disabled. nginx errors and other database diagnostics remain independent of Synapse's Log Level.
 - **Federation** governs which other homeservers yours will talk to — the on/off switch, the domain whitelist, and large-room protection. Turning federation off removes the `federation` listener resource, leaving `client` and `openid` so an OpenID token can still be checked, and writes an empty domain whitelist.
 - **Media** governs files: upload limit, the largest image that still gets a thumbnail, which thumbnail sizes are prepared, and how long other servers' media is kept. Three of its defaults depart from Synapse's — see [File Models](#file-models).
 - **Registration** governs whether new accounts can be created, which rooms they land in, and whether guests may look around.
-- **Rate Limits** tunes Synapse's throttles, including `rc_profile` for profile lookups. Normal and Relaxed leave that limit to Synapse; Custom reads and writes its sustained rate and burst. Its Custom preset also carries `remote_media_download_per_second` and its burst — bytes rather than counts, and applied per requester, so they throttle one person's media fetching without touching anyone else's. While Element X Calls is on, the runtime overlay holds Sending Messages at no less than 0.5/s with a burst of 30. The action always shows the saved limit, not the temporary floor.
+- **Rate Limits** tunes Synapse's throttles, including `rc_profile` for profile lookups. Normal and Relaxed leave that limit to Synapse; Custom reads and writes its sustained rate and burst. Its Custom preset also carries `remote_media_download_per_second` and its burst — bytes rather than counts, and applied per requester, so they throttle one person's media fetching without touching anyone else's. While the local Element X backend is active, the runtime overlay holds Sending Messages at no less than 0.5/s with a burst of 30. The action always shows the saved limit, not the temporary floor.
 - **Discoverability** controls how visible the server and its rooms are to the wider network. Public writes an allow-all `room_list_publication_rules` rule so room moderators can publish rooms; Private writes a deny-all rule; Normal removes the key, leaving Synapse's default of denying new publications. Custom exposes **Allow Publishing to the Room List** and replaces any per-user or per-room publication policy with one allow-all or deny-all rule on save. Its toggle is on only for the package's allow-all rule; other policies display as off. **Allow Searching the Room List** governs the whole list: disabling it returns an empty directory and blocks publishing, even when publication rules allow it. In Custom, **Only Share Profiles Within Shared Rooms** requires **Require Sign-in to View Profiles**; the action rejects the invalid combination before writing configuration.
 - **Email/SMTP** takes StartOS's system SMTP, your own server, or disabled. Email notifications and transport security are enforced on where the rest of that block is yours. The selected connection security sets `email.force_tls`: TLS uses implicit TLS; STARTTLS upgrades the SMTP connection.
 
@@ -249,17 +249,17 @@ Four checks, and the chain is strict — each daemon waits on the one before it.
 
 A service stuck starting is waiting further down the chain than the check you are reading — nginx waits on Synapse and on the queued-password oneshot, and Synapse waits on the database and on any pending import.
 
-Three more while Element X Calls is on, independent of that chain, shown as one row:
+Element X Calls has one visible check whenever enabled and two hidden checks when its daemons start:
 
 | Check     | Displayed         | Method                                                                                  |
 | --------- | ----------------- | --------------------------------------------------------------------------------------- |
 | `livekit` | Hidden            | Successful HTTP status from LiveKit's `/` on loopback 7880                              |
 | `lk-jwt`  | Hidden            | Successful HTTP status from lk-jwt-service's `/healthz`; waits on `livekit`             |
-| `calls`   | "Element X Calls" | Independently probes both backends, then checks the advertised media addresses and port |
+| `calls`   | "Element X Calls" | Checks the media binding, then independently probes both daemons and checks the advertised media addresses |
 
-**Element X Calls names a backend that is not ready.** When both are ready, it checks that Call Media was granted a matching port and that LiveKit has an address to advertise. It reports LAN-only media as a failure if the Homeserver interface is public, or as disabled otherwise. It does not verify that routers or firewalls pass traffic to the advertised address.
+**Element X Calls reports a missing matching port or names an unready daemon.** It reports LAN-only media as a failure if the Homeserver interface is public, or as disabled otherwise. It does not verify that routers or firewalls pass traffic to the advertised address.
 
-One more while Element Classic Call Relay is on: `turn`, displayed "Element Classic Call Relay", independent of the chain. It succeeds while Synapse advertises Coturn's relay and fails while it cannot, whether Coturn is missing, stopped, has no public domain or its secret cannot be read.
+While Element Classic Call Relay is on, `turn` waits for Synapse and succeeds when the homeserver has relay settings and Coturn is running. It does not probe the relay over the internet.
 
 A homeserver that is green but not federating is almost always the server name and the attached domain disagreeing, or the `.well-known` documents not being reachable at the domain other servers look them up on. Neither shows up as a failed check here.
 
@@ -268,7 +268,7 @@ A homeserver that is green but not federating is almost always the server name a
 Mixed, with one deliberate exclusion.
 
 - **`db` is dumped, not copied** — a logical `pg_dump`, authenticating with the password out of `homeserver.yaml`.
-- **Fresh installs and restores both initialize PostgreSQL with UTF-8 and the C locale.** A restore runs the s9pk stored in the backup, so make a new backup after upgrading to 1.166.0:1. If an older backup restores with `incorrect collation`, keep Synapse stopped and restore a logical dump into a UTF-8 database created from `template0` with `LC_COLLATE 'C' LC_CTYPE 'C'` and the same owner. Keep the original database until the recovered homeserver is verified.
+- **Fresh installs and restores both initialize PostgreSQL with UTF-8 and the C locale.** A restore runs the s9pk stored in the backup, so make a new backup after upgrading to 1.167.0:1. If an older backup restores with `incorrect collation`, keep Synapse stopped and restore a logical dump into a UTF-8 database created from `template0` with `LC_COLLATE 'C' LC_CTYPE 'C'` and the same owner. Keep the original database until the recovered homeserver is verified.
 - **`main` is copied wholesale except `import/`** — so the signing key, `homeserver.yaml`, the media store, appservice registrations, the call authorization service's registration and `store.json`, with LiveKit's API key, all come back.
 - **`import/` is excluded on purpose.** A staged migration is input to the import action, not homeserver data, and its dump is the size of the whole database — leaving it in would grow every backup until you cleared the directory out by hand.
 
@@ -307,8 +307,8 @@ subcontainers:
   - gen-config # temporary; install-time synapse generate
   - pg-restore # temporary; restores a staged import
   - coturn-secret-read # temporary; reads Coturn's shared secret
-  - livekit-sub # call media server; only while Element X Calls is on
-  - lk-jwt-sub # call authorization service; only while Element X Calls is on
+  - livekit-sub # call media server; when the local call backend is available
+  - lk-jwt-sub # call authorization service; likewise
 volumes:
   main: /data (synapse)
   db: /var/lib/postgresql (postgres)
@@ -327,7 +327,7 @@ startos_managed_env_vars:
 dependencies:
   - coturn # optional, running, no health checks; only while Element Classic Call Relay is on
 interfaces:
-  homeserver: { type: api, port: 80 } # also /livekit/sfu/ and /livekit/jwt/ while calls are on
+  homeserver: { type: api, port: 80 } # also /livekit/sfu/ and /livekit/jwt/ when the local call backend is available
   admin: { type: ui, port: 8080 }
   rtc-media: { type: api, port: 7881 | 17881 | 27881, protocols: [udp, tcp] } # only while Element X Calls is on; external port matches
 actions:
@@ -354,8 +354,8 @@ health_checks:
   - synapse # displayed "Homeserver"
   - nginx # hidden
   - admin-interface # displayed "Admin Dashboard"
-  - livekit # hidden; only while Element X Calls is on
+  - livekit # hidden; when the local call backend is available
   - lk-jwt # hidden; likewise
-  - calls # displayed "Element X Calls"; likewise
+  - calls # displayed "Element X Calls"; whenever enabled
   - turn # displayed "Element Classic Call Relay"; only while that toggle is on
 ```
