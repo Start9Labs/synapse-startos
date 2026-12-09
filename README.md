@@ -138,6 +138,8 @@ Neither is masked.
 
 **The homeserver interface is the one that matters for federation**, and the domain you attach to it has to match the server name you chose — that pairing is what other homeservers verify. The `.well-known/matrix/server` and `.well-known/matrix/client` documents are served from it automatically.
 
+Synapse can request LiveKit tokens for remote MatrixRTC calls over federation. The package has no local LiveKit SFU. Coturn provides TURN relay for direct calls, not a MatrixRTC backend.
+
 **Port 8448 is deliberately not bound.** Federation rides 443 through the always-on `.well-known/matrix/server` delegation nginx serves, so the dedicated federation port would only ever catch peers holding a cached "no delegation" result — a one-hour window that arises only when importing a homeserver whose old host published none. Adding it back would mean a third interface and a router forward for every user, to cover a case the import procedure already closes.
 
 ## Installation and First-Run Flow
@@ -177,7 +179,7 @@ Both run only while the service is stopped, and both are effectively one-time.
 Seven forms over `homeserver.yaml`, all available whether or not the service is running, all applied by the restart they trigger.
 
 - **Config** holds what is left once the rest were split out: call relay, presence, link previews, notification content, admin contact and log level. Log Level controls Synapse's loggers; new installs default to Warning, and existing log levels are retained. nginx access logging is disabled on both interfaces, so Info records each request through Synapse rather than duplicating it through nginx. PostgreSQL checkpoint logging is disabled. nginx errors and other database diagnostics remain independent of Synapse's Log Level.
-- **Federation** governs which other homeservers yours will talk to — the on/off switch, the domain whitelist, and large-room protection. Turning federation off rewrites the listener resources rather than a flag, which is why this action and Config both write `listeners`.
+- **Federation** governs which other homeservers yours will talk to — the on/off switch, the domain whitelist, and large-room protection. Turning federation off removes the federation listener resource and writes an empty domain whitelist.
 - **Media** governs files: upload limit, the largest image that still gets a thumbnail, which thumbnail sizes are prepared, and how long other servers' media is kept. Three of its defaults depart from Synapse's — see [File Models](#file-models).
 - **Registration** governs whether new accounts can be created, which rooms they land in, and whether guests may look around.
 - **Rate Limits** tunes Synapse's throttles, including `rc_profile` for profile lookups. Normal and Relaxed leave that limit to Synapse; Custom reads and writes its sustained rate and burst. Its Custom preset also carries `remote_media_download_per_second` and its burst — bytes rather than counts, and applied per requester, so they throttle one person's media fetching without touching anyone else's.

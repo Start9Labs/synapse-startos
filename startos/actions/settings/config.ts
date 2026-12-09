@@ -6,6 +6,7 @@ import { homeserverYaml } from '../../fileModels/homeserver.yml'
 import { storeJson } from '../../fileModels/store.json'
 import { i18n } from '../../i18n'
 import { sdk } from '../../sdk'
+import { optionalText } from '../../utils'
 
 const { InputSpec, Value } = sdk
 
@@ -92,7 +93,7 @@ export const config = sdk.Action.withInput(
     const { admin_contact, presence, push, url_preview_enabled } = yaml
 
     return {
-      admin_contact: admin_contact ?? null,
+      admin_contact: optionalText(admin_contact),
       log_level: logLevel,
       turn,
       presence: presence.enabled,

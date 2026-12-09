@@ -141,9 +141,9 @@ If a large room is already slowing your server down, delete it from the **Rooms*
 
 ### Voice and video calls
 
-Matrix clients make calls directly between the two participants, which fails when both ends sit behind NAT or a strict firewall. Turning on **Voice and Video Calls** in the **Config** action makes Synapse offer clients a relay to fall back on.
+Clients that support direct calls may need a relay when both participants are behind NAT or a strict firewall. Turn on **Voice and Video Calls** in the **Config** action to offer that relay. Install and start the separate **Coturn** service and give it a public domain. Without it, direct calls still work wherever the participants can connect to each other.
 
-The relay is the separate **Coturn** service — install and start it, and give it a public domain of its own, as its own instructions describe. Until you do, calls still work wherever a direct connection is possible.
+With federation enabled, Element Call and other MatrixRTC clients can join calls hosted by another homeserver. This package does not provide its own MatrixRTC media server. The Coturn setting does not enable MatrixRTC hosting.
 
 ### Link previews and notification privacy
 
