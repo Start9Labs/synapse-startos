@@ -285,10 +285,13 @@ export function callsHealth(effects: T.Effects, media: CallMedia | null) {
           }
         }
         const publicFamilies = available.filter(([, family]) => family.isPublic)
-        // Only the family callers fall back on: public over private, IPv4 first.
-        const [ambiguous] = (publicFamilies.length ? publicFamilies : available)
-          .slice(0, 1)
-          .filter(([, { addresses }]) => addresses.length > 1)
+        // A public candidate cannot cover callers restricted to another family.
+        const checkedFamilies = publicFamilies.length
+          ? publicFamilies
+          : available.slice(0, 1)
+        const ambiguous = checkedFamilies.find(
+          ([, { addresses }]) => addresses.length > 1,
+        )
         if (ambiguous) {
           const [family, { addresses }] = ambiguous
           return {
