@@ -1,38 +1,43 @@
 import { IMPOSSIBLE, VersionInfo } from '@start9labs/start-sdk'
 
 export const current = VersionInfo.of({
-  version: '1.166.0:0',
+  version: '1.167.0:0',
   releaseNotes: {
-    en_US: `Updated Synapse to 1.166.0.
+    en_US: `Updated Synapse to 1.167.0.
 
-- Fixes remote media downloads that could fail over federation, and stops failed media downloads and URL previews from leaving empty files behind.
-- Fixes rooms missing from sync and errors when leaving, inviting, banning or kicking in some rooms the server is not in.
+- Element Call and other MatrixRTC clients on this server can join calls hosted by other homeservers.
+- Fixes errors when viewing the state or members of a room after rejecting its invite, and stops rooms being forgotten while an invite to them is still pending.
+- Fixes disappearing messages stopping for good after a message is removed early by a retention policy.
 
-Full notes: https://github.com/element-hq/synapse/blob/v1.166.0/CHANGES.md`,
-    es_ES: `Actualiza Synapse a 1.166.0.
+Full notes: https://github.com/element-hq/synapse/blob/v1.167.0/CHANGES.md`,
+    es_ES: `Actualiza Synapse a 1.167.0.
 
-- Corrige descargas de medios remotos que podían fallar a través de la federación y evita que las descargas de medios y vistas previas de URL fallidas dejen archivos vacíos.
-- Corrige salas ausentes en la sincronización y errores al salir, invitar, vetar o expulsar en algunas salas en las que el servidor no participa.
+- Element Call y otros clientes MatrixRTC de este servidor pueden unirse a llamadas alojadas por otros servidores.
+- Corrige errores al ver el estado o los miembros de una sala tras rechazar su invitación, y evita que se olviden salas con una invitación aún pendiente.
+- Corrige que los mensajes efímeros dejen de caducar para siempre después de que una política de retención elimine un mensaje antes de tiempo.
 
-Notas completas: https://github.com/element-hq/synapse/blob/v1.166.0/CHANGES.md`,
-    de_DE: `Aktualisiert Synapse auf 1.166.0.
+Notas completas: https://github.com/element-hq/synapse/blob/v1.167.0/CHANGES.md`,
+    de_DE: `Aktualisiert Synapse auf 1.167.0.
 
-- Behebt Downloads entfernter Medien, die über die Föderation fehlschlagen konnten, und verhindert, dass fehlgeschlagene Mediendownloads und URL-Vorschauen leere Dateien hinterlassen.
-- Behebt fehlende Räume bei der Synchronisierung sowie Fehler beim Verlassen, Einladen, Sperren oder Entfernen in manchen Räumen, in denen der Server nicht Mitglied ist.
+- Element Call und andere MatrixRTC-Clients auf diesem Server können Anrufen beitreten, die von anderen Homeservern bereitgestellt werden.
+- Behebt Fehler beim Anzeigen des Status oder der Mitglieder eines Raums nach dem Ablehnen seiner Einladung und verhindert, dass Räume mit noch offener Einladung vergessen werden.
+- Behebt, dass selbstlöschende Nachrichten dauerhaft nicht mehr ablaufen, nachdem eine Aufbewahrungsrichtlinie eine Nachricht vorzeitig entfernt hat.
 
-Vollständige Hinweise: https://github.com/element-hq/synapse/blob/v1.166.0/CHANGES.md`,
-    pl_PL: `Aktualizuje Synapse do 1.166.0.
+Vollständige Hinweise: https://github.com/element-hq/synapse/blob/v1.167.0/CHANGES.md`,
+    pl_PL: `Aktualizuje Synapse do 1.167.0.
 
-- Naprawia pobieranie zdalnych multimediów, które mogło kończyć się niepowodzeniem przez federację, i zapobiega pozostawianiu pustych plików przez nieudane pobrania multimediów i podglądy adresów URL.
-- Naprawia brakujące pokoje podczas synchronizacji oraz błędy przy opuszczaniu, zapraszaniu, banowaniu lub wyrzucaniu w niektórych pokojach, w których serwer nie uczestniczy.
+- Element Call i inne klienty MatrixRTC na tym serwerze mogą dołączać do połączeń hostowanych przez inne serwery.
+- Naprawia błędy przy wyświetlaniu stanu lub członków pokoju po odrzuceniu zaproszenia do niego i zapobiega zapominaniu pokoi, do których zaproszenie wciąż oczekuje.
+- Naprawia trwałe zatrzymanie wygasania znikających wiadomości po tym, jak polityka przechowywania usunie wiadomość przed czasem.
 
-Pełne informacje: https://github.com/element-hq/synapse/blob/v1.166.0/CHANGES.md`,
-    fr_FR: `Met à jour Synapse vers 1.166.0.
+Pełne informacje: https://github.com/element-hq/synapse/blob/v1.167.0/CHANGES.md`,
+    fr_FR: `Met à jour Synapse vers 1.167.0.
 
-- Corrige les téléchargements de médias distants qui pouvaient échouer via la fédération, et empêche les téléchargements de médias et aperçus d'URL échoués de laisser des fichiers vides.
-- Corrige des salons absents de la synchronisation et des erreurs lors du départ, de l'invitation, du bannissement ou de l'expulsion dans certains salons dont le serveur ne fait pas partie.
+- Element Call et les autres clients MatrixRTC de ce serveur peuvent rejoindre des appels hébergés par d'autres serveurs.
+- Corrige des erreurs lors de l'affichage de l'état ou des membres d'un salon après le refus de son invitation, et empêche d'oublier un salon dont l'invitation est encore en attente.
+- Corrige l'arrêt définitif de l'expiration des messages éphémères après qu'une politique de rétention a supprimé un message en avance.
 
-Notes complètes : https://github.com/element-hq/synapse/blob/v1.166.0/CHANGES.md`,
+Notes complètes : https://github.com/element-hq/synapse/blob/v1.167.0/CHANGES.md`,
   },
   migrations: {
     up: async ({ effects }) => {},

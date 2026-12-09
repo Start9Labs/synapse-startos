@@ -92,7 +92,7 @@ export const config = sdk.Action.withInput(
     const { admin_contact, presence, push, url_preview_enabled } = yaml
 
     return {
-      admin_contact: admin_contact ?? null,
+      admin_contact: admin_contact || null,
       log_level: logLevel,
       turn,
       presence: presence.enabled,

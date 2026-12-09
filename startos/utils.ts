@@ -125,7 +125,7 @@ export const importDumpSubpath = `${importSubpath}/synapse.dump`
 export const importKeySubpath = `${importSubpath}/signing.key`
 
 export const mount = sdk.Mounts.of().mountVolume({
-  volumeId: 'main',
+  volume: sdk.volumes.main,
   subpath: null,
   mountpoint,
   readonly: false,
