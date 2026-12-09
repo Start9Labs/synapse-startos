@@ -277,22 +277,26 @@ export function callsHealth(effects: T.Effects, media: CallMedia | null) {
             ),
           }
         }
-        for (const [family, addresses] of [
-          ['IPv4', media.v4],
-          ['IPv6', media.v6],
-        ] as const) {
-          if (addresses.length > 1) {
-            return {
-              result: 'failure' as const,
-              message: i18n(
-                'Calls can use only one ${family} address, but ${count} are enabled on Call Media: ${addresses}. Disable the ones callers should not use.',
-                {
-                  family,
-                  count: String(addresses.length),
-                  addresses: addresses.join(', '),
-                },
-              ),
-            }
+        // An unreachable pick only breaks calls when no other candidate covers it.
+        const ambiguous = media.public
+          ? null
+          : media.v4.length > 1
+            ? (['IPv4', media.v4] as const)
+            : !media.v4.length && media.v6.length > 1
+              ? (['IPv6', media.v6] as const)
+              : null
+        if (ambiguous) {
+          const [family, addresses] = ambiguous
+          return {
+            result: 'failure' as const,
+            message: i18n(
+              'Calls can use only one ${family} address, but ${count} are enabled on Call Media: ${addresses}. Disable the ones callers should not use.',
+              {
+                family,
+                count: String(addresses.length),
+                addresses: addresses.join(', '),
+              },
+            ),
           }
         }
         if (media.public) {

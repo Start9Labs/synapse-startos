@@ -257,7 +257,7 @@ Element X Calls has one visible check whenever enabled and two hidden checks whe
 | `lk-jwt`  | Hidden            | Successful HTTP status from lk-jwt-service's `/healthz`; waits on `livekit`                                |
 | `calls`   | "Element X Calls" | Checks the media binding, then independently probes both daemons and checks the advertised media addresses |
 
-**Element X Calls reports a missing matching port or names an unready daemon.** It fails, listing them, when more than one address of a family is enabled at the preferred visibility, since LiveKit can advertise only one. It reports LAN-only media as a failure if the Homeserver interface is public, or as disabled otherwise. It does not verify that routers or firewalls pass traffic to the advertised address.
+**Element X Calls reports a missing matching port or names an unready daemon.** When no public address is advertised, it fails, listing them, if more than one private IPv4 is enabled (or, with no IPv4, more than one IPv6), since LiveKit advertises only one per family and the pick may be one callers cannot reach. It reports LAN-only media as a failure if the Homeserver interface is public, or as disabled otherwise. It does not verify that routers or firewalls pass traffic to the advertised address.
 
 While Element Classic Call Relay is on, `turn` waits for Synapse and succeeds when the homeserver has relay settings and Coturn is running. It does not probe the relay over the internet.
 
