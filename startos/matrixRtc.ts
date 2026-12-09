@@ -46,12 +46,16 @@ const logLevels = {
   ERROR: 'error',
 } as const
 
+type CallMediaAddresses = {
+  isPublic: boolean
+  // Every candidate at the preferred visibility; LiveKit advertises the first.
+  addresses: string[]
+}
+
 type CallMedia = {
   port: number
-  public: boolean
-  // Every candidate at the preferred visibility; LiveKit advertises the first.
-  v4: string[]
-  v6: string[]
+  v4: CallMediaAddresses
+  v6: CallMediaAddresses
 }
 
 function renderSynapseOverlay(
@@ -113,21 +117,17 @@ export function readCallMedia(effects: T.Effects) {
       const ipv6 = addresses
         .filter({ kind: 'ipv6' })
         .hostnames.filter((h) => /^[23]/.test(h.hostname))
-      const candidates = (hostnames: typeof ipv4) => {
+      const candidates = (hostnames: typeof ipv4): CallMediaAddresses => {
         const publicOnes = hostnames.filter((h) => h.public)
-        return [
-          ...new Set(
-            (publicOnes.length ? publicOnes : hostnames).map((h) => h.hostname),
-          ),
-        ]
+        const isPublic = publicOnes.length > 0
+        const preferred = isPublic ? publicOnes : hostnames
+        return {
+          isPublic,
+          addresses: [...new Set(preferred.map((h) => h.hostname))],
+        }
       }
 
-      return {
-        port,
-        public: [...ipv4, ...ipv6].some((h) => h.public),
-        v4: candidates(ipv4),
-        v6: candidates(ipv6),
-      }
+      return { port, v4: candidates(ipv4), v6: candidates(ipv6) }
     }
     return null
   })
@@ -269,7 +269,14 @@ export function callsHealth(effects: T.Effects, media: CallMedia | null) {
           const status = await probe()
           if (status.result !== 'success') return status
         }
-        if (!media.v4.length && !media.v6.length) {
+        const families = [
+          ['IPv4', media.v4],
+          ['IPv6', media.v6],
+        ] as const
+        const available = families.filter(
+          ([, { addresses }]) => addresses.length > 0,
+        )
+        if (!available.length) {
           return {
             result: 'failure' as const,
             message: i18n(
@@ -277,16 +284,13 @@ export function callsHealth(effects: T.Effects, media: CallMedia | null) {
             ),
           }
         }
-        // An unreachable pick only breaks calls when no other candidate covers it.
-        const ambiguous = media.public
-          ? null
-          : media.v4.length > 1
-            ? (['IPv4', media.v4] as const)
-            : !media.v4.length && media.v6.length > 1
-              ? (['IPv6', media.v6] as const)
-              : null
+        const publicFamilies = available.filter(([, family]) => family.isPublic)
+        // Only the family callers fall back on: public over private, IPv4 first.
+        const [ambiguous] = (publicFamilies.length ? publicFamilies : available)
+          .slice(0, 1)
+          .filter(([, { addresses }]) => addresses.length > 1)
         if (ambiguous) {
-          const [family, addresses] = ambiguous
+          const [family, { addresses }] = ambiguous
           return {
             result: 'failure' as const,
             message: i18n(
@@ -299,7 +303,7 @@ export function callsHealth(effects: T.Effects, media: CallMedia | null) {
             ),
           }
         }
-        if (media.public) {
+        if (publicFamilies.length) {
           return {
             result: 'success' as const,
             message: i18n(
@@ -389,8 +393,8 @@ export async function prepareMatrixRtc(
     renderLivekitConfig({
       port: media.port,
       ...keys,
-      v4: media.v4[0],
-      v6: media.v6[0],
+      v4: media.v4.addresses[0],
+      v6: media.v6.addresses[0],
       logLevel: rtcLogLevel,
     }),
     { mode: 0o600 },
