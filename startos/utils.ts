@@ -112,6 +112,8 @@ export function sqlLiteral(s: string): string {
   return s.replace(/'/g, "''")
 }
 
+export const optionalText = (value: string | null | undefined) => value || null
+
 export const mountpoint = '/data'
 
 // The identity `/start.py generate` mints on install, before the user picks a
@@ -128,7 +130,7 @@ export const importDumpSubpath = `${importSubpath}/synapse.dump`
 export const importKeySubpath = `${importSubpath}/signing.key`
 
 export const mount = sdk.Mounts.of().mountVolume({
-  volumeId: 'main',
+  volume: sdk.volumes.main,
   subpath: null,
   mountpoint,
   readonly: false,

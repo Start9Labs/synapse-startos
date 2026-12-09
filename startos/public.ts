@@ -5,6 +5,7 @@ import {
   appservicesSubpath,
 } from './fileModels/appserviceRegistration.yaml'
 import { sdk } from './sdk'
+import { optionalText } from './utils'
 
 const synapseMountpoint = '/mnt/synapse'
 
@@ -63,35 +64,22 @@ export const ensureAppserviceRegistration = async (
   }
 
   if (needsRegistration) {
+    const input = {
+      id: params.id,
+      asToken: params.asToken,
+      hsToken: params.hsToken,
+      senderLocalpart: params.senderLocalpart,
+      url: optionalText(params.url),
+      rateLimited: params.rateLimited,
+      userNamespaceRegex: optionalText(params.userNamespaceRegex),
+    }
     await sdk.action.createTask(
       effects,
       'synapse',
       registerAppservice,
       'critical',
       {
-        input: {
-          kind: 'partial',
-          accept: [
-            {
-              id: params.id,
-              asToken: params.asToken,
-              hsToken: params.hsToken,
-              senderLocalpart: params.senderLocalpart,
-              url: params.url,
-              rateLimited: params.rateLimited,
-              userNamespaceRegex: params.userNamespaceRegex,
-            },
-          ],
-          set: {
-            id: params.id,
-            asToken: params.asToken,
-            hsToken: params.hsToken,
-            senderLocalpart: params.senderLocalpart,
-            url: params.url,
-            rateLimited: params.rateLimited,
-            userNamespaceRegex: params.userNamespaceRegex,
-          },
-        },
+        input: { kind: 'partial', accept: [input], set: input },
         when: { condition: 'input-not-matches', once: false },
         reason: params.reason,
       },

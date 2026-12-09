@@ -157,6 +157,8 @@ While Element X Calls is on, Synapse applies at least the message rate calls nee
 
 **Element Classic** and other older clients call directly between the two devices, which fails when both ends sit behind NAT or a strict firewall. Turning on **Element Classic Call Relay** in the **Config** action makes Synapse offer them a relay to fall back on. The relay is the separate **Coturn** service — install and start it, and give it a public domain of its own, as its own instructions describe. Until you do, these calls still work wherever a direct connection is possible. Element X does not use Coturn.
 
+With federation enabled, Element Call and other MatrixRTC clients can also join calls hosted by another homeserver.
+
 ### Link previews and notification privacy
 
 Two settings in the **Config** action decide how much your server does on your behalf.

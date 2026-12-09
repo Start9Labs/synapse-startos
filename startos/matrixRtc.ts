@@ -334,7 +334,7 @@ export async function prepareMatrixRtc(
     effects,
     { imageId: 'lk-jwt-service' },
     sdk.Mounts.of().mountVolume({
-      volumeId: 'main',
+      volume: sdk.volumes.main,
       subpath: lkJwtRegistrationDir,
       mountpoint: lkJwtMountpoint,
       readonly: true,

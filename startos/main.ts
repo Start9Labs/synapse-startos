@@ -309,7 +309,7 @@ server {
     effects,
     { imageId: 'postgres' },
     sdk.Mounts.of().mountVolume({
-      volumeId: 'db',
+      volume: sdk.volumes.db,
       subpath: null,
       mountpoint: postgresMountpoint,
       readonly: false,

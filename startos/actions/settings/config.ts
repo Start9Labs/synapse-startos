@@ -7,7 +7,7 @@ import { storeJson } from '../../fileModels/store.json'
 import { i18n } from '../../i18n'
 import { retryCallMediaPort } from '../../interfaces'
 import { sdk } from '../../sdk'
-import { rtcMediaPort } from '../../utils'
+import { optionalText, rtcMediaPort } from '../../utils'
 
 const { InputSpec, Value } = sdk
 
@@ -103,7 +103,7 @@ export const config = sdk.Action.withInput(
     const { admin_contact, presence, push, url_preview_enabled } = yaml
 
     return {
-      admin_contact: admin_contact ?? null,
+      admin_contact: optionalText(admin_contact),
       log_level: logLevel,
       calls,
       turn,
