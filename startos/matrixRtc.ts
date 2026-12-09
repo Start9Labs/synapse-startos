@@ -60,6 +60,9 @@ function renderSynapseOverlay(
         { type: 'm.livekit', url: livekitUrl },
         { type: 'livekit', url: livekitUrl, livekit_service_url: jwtUrl },
       ],
+      // lk-jwt-service 0.10.0 serves the stable MSC4195 endpoints. Synapse
+      // advertises them itself only when no appservice proxies them.
+      advertise_msc4195_stable: true,
     },
     // Synapse replaces entire top-level sections when layering configuration.
     experimental_features: {
