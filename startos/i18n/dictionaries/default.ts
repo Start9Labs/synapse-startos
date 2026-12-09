@@ -213,6 +213,7 @@ const dict = {
   'Enable an IPv4 or global IPv6 address on the Call Media interface.': 246,
   'Synapse offers Element Classic calls the Coturn relay.': 247,
   'The Coturn relay is unavailable. Check that Coturn is running, has a public domain and publishes its relay credentials.': 248,
+  'Calls can use only one ${family} address, but ${count} are enabled on Call Media: ${addresses}. Disable the ones callers should not use.': 249,
 } as const
 
 export type I18nKey = keyof typeof dict

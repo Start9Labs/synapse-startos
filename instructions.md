@@ -149,7 +149,7 @@ Element X and Element Classic make calls in different ways, and cannot call each
 1. Open **Call Media** and enable its public IPv4 address.
 2. Forward the port **Call Media** shows to the same port on your server, for both **TCP and UDP**. StartOS's port check only tests TCP, so it can report the port open while UDP is still blocked.
 
-The **Element X Calls** check shows whether the call backend is ready and whether it advertises a public media address. It does not verify the router forward. A public IPv6 address can serve clients with IPv6 without an IPv4 forward. Calls cannot get out of networks that allow only web browsing, such as some workplace and hotel Wi-Fi.
+The **Element X Calls** check shows whether the call backend is ready and whether it advertises a public media address. It does not verify the router forward. A public IPv6 address can serve clients with IPv6 without an IPv4 forward. Calls can use only one IPv4 and one IPv6 address. Public addresses take priority; without one, leave just one private IPv4 enabled on **Call Media** — your home network's, or your StartTunnel gateway's if callers reach your server over StartTunnel's VPN. The check names the addresses when more than one is enabled. Calls cannot get out of networks that allow only web browsing, such as some workplace and hotel Wi-Fi.
 
 If your internet provider gives your home no public IPv4 of its own (carrier-grade NAT), your router cannot forward the port. Enable the Call Media interface's public IPv4 on a [StartTunnel](https://docs.start9.com/start-tunnel/) gateway instead and forward the port there; StartTunnel forwards carry both TCP and UDP.
 

@@ -44,16 +44,16 @@ Five unmodified upstream images, plus one asset fetched at build time.
 
 **The admin dashboard is not an image.** The Makefile downloads a pinned Ketesa release and verifies it against a committed SHA-256 before packing it as an asset; nginx then serves those static files. Downloads are cached by release tag, and changes to the Makefile refresh the download and extracted assets. A checksum mismatch fails the build rather than shipping an unverified dashboard.
 
-| Subcontainer         | Purpose                                                       |
-| -------------------- | ------------------------------------------------------------- |
-| `synapse-sub`        | The homeserver — the one to `attach` to                       |
-| `postgres-sub`       | The bundled database, bound to loopback                       |
-| `nginx`              | Serves both interfaces and proxies the Matrix API             |
-| `gen-config`         | Temporary; the install-time `synapse generate`                |
-| `pg-restore`         | Temporary; restores a staged import                           |
-| `coturn-secret-read` | Temporary; reads Coturn's shared secret through its own mount |
+| Subcontainer         | Purpose                                                        |
+| -------------------- | -------------------------------------------------------------- |
+| `synapse-sub`        | The homeserver — the one to `attach` to                        |
+| `postgres-sub`       | The bundled database, bound to loopback                        |
+| `nginx`              | Serves both interfaces and proxies the Matrix API              |
+| `gen-config`         | Temporary; the install-time `synapse generate`                 |
+| `pg-restore`         | Temporary; restores a staged import                            |
+| `coturn-secret-read` | Temporary; reads Coturn's shared secret through its own mount  |
 | `livekit-sub`        | LiveKit, the call media server; only with a local call backend |
-| `lk-jwt-sub`         | lk-jwt-service, the call authorization service; likewise      |
+| `lk-jwt-sub`         | lk-jwt-service, the call authorization service; likewise       |
 
 Three oneshots bracket the daemons: `chown` hands `/data` to Synapse's uid, `restore-import` replays a staged database dump, and `apply-admin-password` applies a queued password once the homeserver answers.
 
@@ -61,7 +61,7 @@ Three oneshots bracket the daemons: `chown` hands `/data` to Synapse's uid, `res
 
 **The local Element X backend starts only when calls are enabled and Call Media has an exported, matching port.** Element Call uses a LiveKit SFU and an authorization service that turns a Matrix login into a LiveKit token:
 
-- **LiveKit** listens for signalling and its API on loopback 7880, reached only through nginx at `/livekit/sfu/` on the Homeserver interface's domain, and carries media on the Call Media port — ICE over UDP and over TCP on the same number, published as the **Call Media** interface. It advertises up to one IPv4 and one global IPv6 address from the Call Media interface, preferring public addresses to LAN addresses. It cannot advertise a different port from the one it listens on. `room.auto_create` is off, so only the authorization service opens call rooms. Its config is rendered into the subcontainer's root filesystem at every start.
+- **LiveKit** listens for signalling and its API on loopback 7880, reached only through nginx at `/livekit/sfu/` on the Homeserver interface's domain, and carries media on the Call Media port — ICE over UDP and over TCP on the same number, published as the **Call Media** interface. It advertises one IPv4 and one global IPv6 address from those enabled on the Call Media interface, preferring public addresses to private ones; the address toggles are the choice. It cannot advertise a different port from the one it listens on. `room.auto_create` is off, so only the authorization service opens call rooms. Its config is rendered into the subcontainer's root filesystem at every start.
 - **lk-jwt-service** listens on loopback 8090, reached at `/livekit/jwt/` by clients and by Synapse, and runs as an appservice of this homeserver: Synapse forwards `/_matrix/client/*/rtc/livekit/*` to it after authenticating the caller, and it checks room membership before issuing a token. It also receives LiveKit's participant webhooks, so a caller whose app crashes is taken out of the call — on the VM test, about 80 seconds after the connection dropped. It keeps those pending leave events in memory, with no Redis, so one held across a restart of the service lapses to Element Call's own hour-long timer.
 - **lk-jwt-service only reaches LiveKit, and checks OpenID tokens, through the public URL it hands to clients** (`wss://<server name>/livekit/sfu`, and the federation API at `https://<server name>`). Rather than depend on the router looping the box's own public address back, its subcontainer resolves the server name to loopback, where nginx runs a third server block for that name on 443 with a certificate from StartOS, and the StartOS root CA is added to the image's trust store. Its client-server calls go straight to Synapse on 8008.
 
@@ -251,13 +251,13 @@ A service stuck starting is waiting further down the chain than the check you ar
 
 Element X Calls has one visible check whenever enabled and two hidden checks when its daemons start:
 
-| Check     | Displayed         | Method                                                                                  |
-| --------- | ----------------- | --------------------------------------------------------------------------------------- |
-| `livekit` | Hidden            | Successful HTTP status from LiveKit's `/` on loopback 7880                              |
-| `lk-jwt`  | Hidden            | Successful HTTP status from lk-jwt-service's `/healthz`; waits on `livekit`             |
+| Check     | Displayed         | Method                                                                                                     |
+| --------- | ----------------- | ---------------------------------------------------------------------------------------------------------- |
+| `livekit` | Hidden            | Successful HTTP status from LiveKit's `/` on loopback 7880                                                 |
+| `lk-jwt`  | Hidden            | Successful HTTP status from lk-jwt-service's `/healthz`; waits on `livekit`                                |
 | `calls`   | "Element X Calls" | Checks the media binding, then independently probes both daemons and checks the advertised media addresses |
 
-**Element X Calls reports a missing matching port or names an unready daemon.** It reports LAN-only media as a failure if the Homeserver interface is public, or as disabled otherwise. It does not verify that routers or firewalls pass traffic to the advertised address.
+**Element X Calls reports a missing matching port or names an unready daemon.** It fails, listing them, when more than one address of a family is enabled at the preferred visibility, since LiveKit can advertise only one. It reports LAN-only media as a failure if the Homeserver interface is public, or as disabled otherwise. It does not verify that routers or firewalls pass traffic to the advertised address.
 
 While Element Classic Call Relay is on, `turn` waits for Synapse and succeeds when the homeserver has relay settings and Coturn is running. It does not probe the relay over the internet.
 
@@ -287,7 +287,7 @@ Mixed, with one deliberate exclusion.
 9. **The nginx configuration is regenerated every start** and is not editable. So is LiveKit's.
 10. **Element X calls carry no TURN relay.** Media goes from each client straight to LiveKit's one forwarded port, over UDP or, failing that, TCP — which works from home networks and mobile data, but not from a network that lets out nothing but HTTPS. Coturn does not fill that gap: it serves Element Classic only.
 11. **IPv4 calls over the internet need a public IPv4 that forwards the Call Media port, UDP and TCP, to the server.** Behind carrier-grade NAT the home router cannot provide one; a StartTunnel gateway can, since its IPv4 forwards cover both protocols — enable Call Media's public IPv4 on that gateway instead, and open the port in the VPS provider's own firewall if it has one.
-12. **LiveKit advertises one IPv4.** With a public IPv4 published, local IPv4 clients connect through the router's loopback (NAT hairpinning). Without one, the advertised IPv4 is the LAN address.
+12. **LiveKit advertises one IPv4.** With a public IPv4 published, local IPv4 clients connect through the router's loopback (NAT hairpinning). Without one, the advertised IPv4 is the one private address left enabled on Call Media — the LAN's, or a StartTunnel gateway's for devices on that VPN.
 13. **Element X and Element Classic cannot call each other.** Element X uses Element Call only; Element Classic's one-to-one calls are peer-to-peer.
 
 ---

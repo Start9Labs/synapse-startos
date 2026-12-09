@@ -49,8 +49,9 @@ const logLevels = {
 type CallMedia = {
   port: number
   public: boolean
-  v4?: string
-  v6?: string
+  // Every candidate at the preferred visibility; LiveKit advertises the first.
+  v4: string[]
+  v6: string[]
 }
 
 function renderSynapseOverlay(
@@ -112,14 +113,20 @@ export function readCallMedia(effects: T.Effects) {
       const ipv6 = addresses
         .filter({ kind: 'ipv6' })
         .hostnames.filter((h) => /^[23]/.test(h.hostname))
-      const publicV4 = ipv4.find((h) => h.public)
-      const publicV6 = ipv6.find((h) => h.public)
+      const candidates = (hostnames: typeof ipv4) => {
+        const publicOnes = hostnames.filter((h) => h.public)
+        return [
+          ...new Set(
+            (publicOnes.length ? publicOnes : hostnames).map((h) => h.hostname),
+          ),
+        ]
+      }
 
       return {
         port,
-        public: !!(publicV4 || publicV6),
-        v4: (publicV4 ?? ipv4[0])?.hostname,
-        v6: (publicV6 ?? ipv6[0])?.hostname,
+        public: [...ipv4, ...ipv6].some((h) => h.public),
+        v4: candidates(ipv4),
+        v6: candidates(ipv6),
       }
     }
     return null
@@ -262,12 +269,30 @@ export function callsHealth(effects: T.Effects, media: CallMedia | null) {
           const status = await probe()
           if (status.result !== 'success') return status
         }
-        if (!media.v4 && !media.v6) {
+        if (!media.v4.length && !media.v6.length) {
           return {
             result: 'failure' as const,
             message: i18n(
               'Enable an IPv4 or global IPv6 address on the Call Media interface.',
             ),
+          }
+        }
+        for (const [family, addresses] of [
+          ['IPv4', media.v4],
+          ['IPv6', media.v6],
+        ] as const) {
+          if (addresses.length > 1) {
+            return {
+              result: 'failure' as const,
+              message: i18n(
+                'Calls can use only one ${family} address, but ${count} are enabled on Call Media: ${addresses}. Disable the ones callers should not use.',
+                {
+                  family,
+                  count: String(addresses.length),
+                  addresses: addresses.join(', '),
+                },
+              ),
+            }
           }
         }
         if (media.public) {
@@ -360,8 +385,8 @@ export async function prepareMatrixRtc(
     renderLivekitConfig({
       port: media.port,
       ...keys,
-      v4: media.v4,
-      v6: media.v6,
+      v4: media.v4[0],
+      v6: media.v6[0],
       logLevel: rtcLogLevel,
     }),
     { mode: 0o600 },
