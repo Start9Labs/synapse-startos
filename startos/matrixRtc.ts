@@ -285,6 +285,15 @@ export function callsHealth(effects: T.Effects, media: CallMedia | null) {
           }
         }
         const publicFamilies = available.filter(([, family]) => family.isPublic)
+        if (!publicFamilies.length && (await homeserverPublic.once())) {
+          return {
+            result: 'failure' as const,
+            message: i18n(
+              'Calls reach only your local network. For calls over the internet, enable a public IPv4 address on the "Call Media" interface and forward port ${port}, TCP and UDP.',
+              { port: String(media.port) },
+            ),
+          }
+        }
         // A public candidate cannot cover callers restricted to another family.
         const checkedFamilies = publicFamilies.length
           ? publicFamilies
@@ -311,15 +320,6 @@ export function callsHealth(effects: T.Effects, media: CallMedia | null) {
             result: 'success' as const,
             message: i18n(
               'Calls advertise a public address on the Call Media interface.',
-            ),
-          }
-        }
-        if (await homeserverPublic.once()) {
-          return {
-            result: 'failure' as const,
-            message: i18n(
-              'Calls reach only your local network. For calls over the internet, enable a public IPv4 address on the "Call Media" interface and forward port ${port}, TCP and UDP.',
-              { port: String(media.port) },
             ),
           }
         }
