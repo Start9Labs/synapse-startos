@@ -14,6 +14,7 @@ Adds voice and video calls for Element X.
 
 - New: **Element X Calls** in the Config action runs the call server Element X needs for one-to-one and group calls. It is on if the Coturn relay setting was on, and off otherwise. For calls over the internet, enable a public IPv4 address on **Call Media** and forward the port it shows, TCP and UDP.
 - The Coturn relay setting is now called **Element Classic Call Relay**. It only ever served calls from Element Classic and other older clients, which cannot call Element X.
+- Backups keep cached media files and link-preview images but omit their thumbnails. After a restore, Synapse recreates those thumbnails on request if the images fit the configured size limit.
 
 Updated Synapse to 1.167.0.
 
@@ -28,6 +29,7 @@ Añade llamadas de voz y vídeo para Element X.
 
 - Nuevo: **Llamadas de Element X** en la acción Configuración ejecuta el servidor que Element X necesita para llamadas individuales y en grupo. Queda activado si el ajuste del relé Coturn estaba activado, y desactivado en caso contrario. Para llamar por internet, habilite una dirección IPv4 pública en **Medios de llamada** y redirija el puerto que muestra, TCP y UDP.
 - El ajuste del relé Coturn ahora se llama **Relé de llamadas de Element Classic**. Solo ha servido siempre a las llamadas de Element Classic y otros clientes antiguos, que no pueden llamar a Element X.
+- Las copias de seguridad conservan los archivos en caché de otros servidores y las imágenes de vista previa de enlaces, pero no sus miniaturas. Tras una restauración, Synapse vuelve a generar las miniaturas cuando se solicitan si las imágenes respetan el límite de tamaño configurado.
 
 Actualiza Synapse a 1.167.0.
 
@@ -42,6 +44,7 @@ Fügt Sprach- und Videoanrufe für Element X hinzu.
 
 - Neu: **Element-X-Anrufe** in der Aktion „Konfiguration“ betreibt den Anrufserver für Einzel- und Gruppenanrufe. Er ist eingeschaltet, wenn die Coturn-Relay-Einstellung eingeschaltet war, sonst aus. Für Internetanrufe aktivieren Sie eine öffentliche IPv4-Adresse unter **Anrufmedien** und leiten den dort angezeigten Port für TCP und UDP weiter.
 - Die Coturn-Relay-Einstellung heißt jetzt **Anruf-Relay für Element Classic**. Sie hat immer nur Anrufe aus Element Classic und anderen älteren Clients bedient, die Element X nicht anrufen können.
+- Backups enthalten zwischengespeicherte Dateien von anderen Homeservern und Bilder für Linkvorschauen, aber nicht deren Miniaturbilder. Nach der Wiederherstellung erzeugt Synapse die Miniaturbilder bei Bedarf neu, sofern die Bilder die konfigurierte Größenbegrenzung einhalten.
 
 Aktualisiert Synapse auf 1.167.0.
 
@@ -56,6 +59,7 @@ Dodaje połączenia głosowe i wideo dla Element X.
 
 - Nowość: **Połączenia Element X** w akcji Konfiguracja uruchamia serwer rozmów indywidualnych i grupowych. Jest włączony, jeśli ustawienie przekaźnika Coturn było włączone, a w przeciwnym razie wyłączony. Aby dzwonić przez internet, włącz publiczny adres IPv4 w **Mediach połączeń** i przekieruj pokazany tam port, TCP i UDP.
 - Ustawienie przekaźnika Coturn nazywa się teraz **Przekaźnik połączeń Element Classic**. Zawsze obsługiwało tylko połączenia z Element Classic i innych starszych klientów, które nie mogą dzwonić do Element X.
+- Kopie zapasowe zachowują pliki z pamięci podręcznej innych serwerów i obrazy podglądu linków, ale nie ich miniatury. Po przywróceniu Synapse odtwarza miniatury na żądanie, jeśli obrazy mieszczą się w ustawionym limicie rozmiaru.
 
 Aktualizuje Synapse do 1.167.0.
 
@@ -70,6 +74,7 @@ Ajoute les appels vocaux et vidéo pour Element X.
 
 - Nouveau : **Appels Element X** dans l'action Configuration lance le serveur d'appels individuels et de groupe. Il est activé si le réglage du relais Coturn l'était, et désactivé sinon. Pour appeler par internet, activez une adresse IPv4 publique dans **Médias d'appel** et redirigez le port qu'elle indique, en TCP et en UDP.
 - Le réglage du relais Coturn s'appelle désormais **Relais d'appels Element Classic**. Il n'a jamais servi qu'aux appels d'Element Classic et d'autres clients plus anciens, qui ne peuvent pas appeler Element X.
+- Les sauvegardes conservent les fichiers mis en cache depuis d'autres serveurs et les images d'aperçu de liens, mais pas leurs miniatures. Après une restauration, Synapse recrée ces miniatures à la demande si les images respectent la limite de taille configurée.
 
 Met à jour Synapse vers 1.167.0.
 

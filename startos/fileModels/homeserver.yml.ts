@@ -3,6 +3,7 @@ import { totalmem } from 'os'
 import { sdk } from '../sdk'
 import {
   homeserverPort,
+  mediaStoreSubpath,
   mountpoint,
   placeholderServerName,
   postgresDb,
@@ -215,7 +216,7 @@ const shape = z.looseObject({
   log_config: z
     .literal('/data/homeserver.log.config')
     .catch('/data/homeserver.log.config'),
-  media_store_path: z.string().catch('/data/media_store'),
+  media_store_path: z.string().catch(`${mountpoint}/${mediaStoreSubpath}`),
   pid_file: z.string().catch('/data/homeserver.pid'),
   report_stats: z.boolean().catch(false),
   suppress_key_server_warning: z.boolean().catch(true),

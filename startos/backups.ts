@@ -2,6 +2,7 @@ import { homeserverYaml } from './fileModels/homeserver.yml'
 import { sdk } from './sdk'
 import {
   importSubpath,
+  mediaStoreSubpath,
   postgresDb,
   postgresInitdbArgs,
   postgresMountpoint,
@@ -23,9 +24,18 @@ export const { createBackup, restoreInit } = sdk.setupBackups(async () =>
       return config.database.args.password
     },
   })
-    .addVolume('main')
     // A staged migration is input to the import action, not homeserver data,
     // and its pg_dump is the size of the database — leaving it in would grow
     // every backup until the operator clears the directory out.
-    .setOptions({ exclude: [`/${importSubpath}`] }),
+    .addVolume('main', {
+      backupOptions: {
+        delete: true,
+        exclude: [
+          `/${importSubpath}`,
+          // Restored remote media and preview rows require their original files.
+          `/${mediaStoreSubpath}/remote_thumbnail/`,
+          `/${mediaStoreSubpath}/url_cache_thumbnails/`,
+        ],
+      },
+    }),
 )

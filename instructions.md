@@ -41,17 +41,17 @@ If that returns `{"m.server": "<your-domain>:443"}`, you're done — skip to ste
 
 Leave it running for at least a day before you migrate. Other servers cache the answer for about 24 hours, so this is what buys you a cutover with no federation gap.
 
-**2. Shrink the media store.** Most of the disk on an established homeserver is cached copies of other servers' files, which are re-downloaded on demand. On the old server, check what you actually have:
+**2. Optionally purge old cached copies.** On the old server, compare local uploads with cached files from other servers:
 
 ```
 du -sh media_store/local_content media_store/remote_content
 ```
 
-If the remote half is large, purge it through the old server's admin API before you copy anything — it is often the difference between a few gigabytes and tens of them:
+If the remote cache is large, use Synapse's cache purge before the database dump to remove old cached files and their database records together. Skip this step if you need cached files that the original homeserver may no longer serve.
 
 ```
 curl -X POST -H "Authorization: Bearer <admin-token>" \
-  'https://<old-server>/_synapse/admin/v1/media/delete?before_ts=<unix-ms>'
+  'https://<old-server>/_synapse/admin/v1/purge_media_cache?before_ts=<unix-ms>'
 ```
 
 **3. Stop the old homeserver and dump its database.** The dump has to be in PostgreSQL's custom format:
@@ -202,11 +202,11 @@ If it is every image on every device, or every image from one particular person,
 - **Largest Image to Thumbnail** is the usual culprit for "some photos never appear". Above this size Synapse prepares no thumbnail at all, and the client is left fetching the full original or showing nothing. Current phone cameras take 48-50 megapixel photos in their ordinary mode, which is past what Synapse allows on its own; this package raises the limit, and you can raise it further.
 - **Thumbnails** decides which sizes are prepared. If images look soft rather than missing, this is why — a high-resolution phone screen given only a small thumbnail stretches it. **On Demand** always produces an exact fit, at the cost of processing each request and storing every size that gets asked for.
 
-Both only apply to images uploaded after you change them, except **On Demand**, which also works on images already on your server.
+Changing these settings does not replace thumbnails already on disk. **On Demand** can generate new thumbnails for images already on your server.
 
 ### Keeping disk use down
 
-An active homeserver caches every file its users see from other servers, and that cache is included in your StartOS backups. **Remote Media Retention** in the **Media** action puts an age limit on it. Anything purged is fetched again if someone opens it, so the only cost is a little bandwidth. Leaving it empty keeps everything forever, which is Synapse's own default.
+**Remote Media Retention** in the **Media** action limits how long Synapse keeps cached files from other homeservers. Leave it empty to keep them indefinitely. If Synapse purges a file, it can download it again only if the original homeserver still serves it.
 
 ### Encryption and key backup
 
@@ -215,4 +215,4 @@ Matrix end-to-end encryption keys live on your devices. If you sign out everywhe
 - **Set up cross-signing** so device-to-device verification carries across all your sessions.
 - **Set up Secure Backup** — your client encrypts your room keys and stores them on your Synapse server, unlocked with a Security Key or Security Phrase that you must save somewhere safe.
 
-Your encrypted message history lives on the server; StartOS backups of the Synapse package include it along with media, keys, and configuration. Make a fresh backup after updating to version 1.167.0:1. Older backups keep their original restore code, which can leave the restored homeserver unable to start.
+StartOS backups include your encrypted message history, the server's keys and configuration, and original media files, including cached copies from other homeservers and link-preview images. Thumbnails for cached files and previews are recreated on request after a restore if the originals fit your current image size limit. Make a fresh backup after updating to version 1.167.0:1. Older backups keep their original restore code, which can leave the restored homeserver unable to start.
