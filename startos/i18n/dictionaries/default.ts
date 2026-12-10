@@ -78,7 +78,7 @@ const dict = {
   Presence: 94,
   'Share online/offline status and "last seen" times between users, including with users on other homeservers. Turning this off reduces CPU, database, and federation traffic.': 95,
   'Remote Media Retention': 96,
-  'How long to keep a cached copy of media uploaded to other homeservers. Purged files are re-downloaded on demand, so the only cost is a little bandwidth. Leave empty to keep them forever, which is the default and can grow your disk usage and your backups without limit.': 97,
+  'How long to keep cached files from other homeservers. Leave empty to keep them indefinitely. Synapse can download a purged file again only if the original homeserver still serves it. Cached originals take up space on disk and in backups.': 97,
   days: 98,
   'Restoring the imported database': 99,
   'Import Existing Homeserver': 100,

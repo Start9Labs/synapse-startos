@@ -58,7 +58,7 @@ export const inputSpec = InputSpec.of({
   remote_media_lifetime: Value.number({
     name: i18n('Remote Media Retention'),
     description: i18n(
-      'How long to keep a cached copy of media uploaded to other homeservers. Purged files are re-downloaded on demand, so the only cost is a little bandwidth. Leave empty to keep them forever, which is the default and can grow your disk usage and your backups without limit.',
+      'How long to keep cached files from other homeservers. Leave empty to keep them indefinitely. Synapse can download a purged file again only if the original homeserver still serves it. Cached originals take up space on disk and in backups.',
     ),
     required: false,
     default: null,

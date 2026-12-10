@@ -115,6 +115,7 @@ export function sqlLiteral(s: string): string {
 export const optionalText = (value: string | null | undefined) => value || null
 
 export const mountpoint = '/data'
+export const mediaStoreSubpath = 'media_store'
 
 // The identity `/start.py generate` mints on install, before the user picks a
 // real one. Also the marker for "this homeserver has never been claimed".

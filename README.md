@@ -265,14 +265,13 @@ A homeserver that is green but not federating is almost always the server name a
 
 ## Backups and Restore
 
-Mixed, with one deliberate exclusion.
-
 - **`db` is dumped, not copied** — a logical `pg_dump`, authenticating with the password out of `homeserver.yaml`.
-- **Fresh installs and restores both initialize PostgreSQL with UTF-8 and the C locale.** A restore runs the s9pk stored in the backup, so make a new backup after upgrading to 1.167.0:1. If an older backup restores with `incorrect collation`, keep Synapse stopped and restore a logical dump into a UTF-8 database created from `template0` with `LC_COLLATE 'C' LC_CTYPE 'C'` and the same owner. Keep the original database until the recovered homeserver is verified.
-- **`main` is copied wholesale except `import/`** — so the signing key, `homeserver.yaml`, the media store, appservice registrations, the call authorization service's registration and `store.json`, with LiveKit's API key, all come back.
-- **`import/` is excluded on purpose.** A staged migration is input to the import action, not homeserver data, and its dump is the size of the whole database — leaving it in would grow every backup until you cleared the directory out by hand.
+- **Fresh installs and restores both initialize PostgreSQL with UTF-8 and the C locale.** A restore runs the s9pk stored in the backup. If an older backup restores with `incorrect collation`, keep Synapse stopped and restore a logical dump into a UTF-8 database created from `template0` with `LC_COLLATE 'C' LC_CTYPE 'C'` and the same owner. Keep the original database until the recovered homeserver is verified.
+- **`main` keeps local uploads and their thumbnails**, the signing key, `homeserver.yaml`, appservice registrations, the call authorization service's registration and `store.json`, with LiveKit's API key.
+- **`import/` is excluded.** A staged migration is input to the import action, not homeserver data.
+- **Cached originals are backed up with their database rows.** In Synapse 1.167.0, a restored database row prevents re-downloading a missing `remote_content/` file, and a stored link preview can still refer to a `url_cache/` file. Only `remote_thumbnail/` and `url_cache_thumbnails/` are excluded under `media_store/`. Synapse regenerates missing thumbnails from the originals on request within its current image size limit.
 
-**This backup contains the signing key**, which is the server's identity — treat it accordingly. Restore is complete: users, rooms, history and media all return, and clients keep working because the identity is unchanged.
+**This backup contains the signing key**, which is the server's identity — treat it accordingly. Clients keep their accounts and history after restore.
 
 ## Limitations and Differences
 
