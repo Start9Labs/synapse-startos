@@ -2,8 +2,8 @@ ARCHES := x86 arm
 # overrides to s9pk.mk must precede the include statement
 include node_modules/@start9labs/start-sdk/s9pk.mk
 
-SYNAPSE_ADMIN_VERSION = v1.5.2
-SYNAPSE_ADMIN_CHECKSUM = 70d78b6a1f7566f54a0262b6bea2e789bb895abc93dae46f8f2da49e6cfd371c
+SYNAPSE_ADMIN_VERSION = v1.5.3
+SYNAPSE_ADMIN_CHECKSUM = 8d9bf534c0d9469c66e2307f0d4449a59da19a8d3986798ab00b338439c55b6f
 
 # Ensure synapse-admin is built as part of 'ingredients' (which the s9pk
 # recipe runs before packing). A prerequisite-only pattern rule like

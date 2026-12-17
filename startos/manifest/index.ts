@@ -14,7 +14,7 @@ export const manifest = setupManifest({
   images: {
     synapse: {
       source: {
-        dockerTag: 'ghcr.io/element-hq/synapse:v1.167.0',
+        dockerTag: 'ghcr.io/element-hq/synapse:v1.167.1',
       },
       arch: ['x86_64', 'aarch64'],
     },
@@ -32,13 +32,13 @@ export const manifest = setupManifest({
     },
     livekit: {
       source: {
-        dockerTag: 'livekit/livekit-server:v1.14.0',
+        dockerTag: 'livekit/livekit-server:v1.14.1',
       },
       arch: ['x86_64', 'aarch64'],
     },
     'lk-jwt-service': {
       source: {
-        dockerTag: 'ghcr.io/element-hq/lk-jwt-service:0.10.1',
+        dockerTag: 'ghcr.io/element-hq/lk-jwt-service:0.11.0',
       },
       arch: ['x86_64', 'aarch64'],
     },

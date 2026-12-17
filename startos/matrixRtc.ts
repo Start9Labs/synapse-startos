@@ -453,7 +453,6 @@ ${livekitLocation}
           LIVEKIT_KEY: keys.key,
           LIVEKIT_SECRET: keys.secret,
           LIVEKIT_JWT_BIND: `127.0.0.1:${lkJwtPort}`,
-          LIVEKIT_FULL_ACCESS_HOMESERVERS: serverName,
           LIVEKIT_HS_SERVER_NAME: serverName,
           LIVEKIT_AS_REGISTRATION_FILE: `${lkJwtMountpoint}/${lkJwtRegistrationName}`,
           LIVEKIT_CS_API_URL_OVERRIDES: `${serverName}=http://127.0.0.1:${homeserverPort}`,
