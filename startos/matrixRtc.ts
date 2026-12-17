@@ -455,6 +455,8 @@ ${livekitLocation}
           LIVEKIT_JWT_BIND: `127.0.0.1:${lkJwtPort}`,
           LIVEKIT_HS_SERVER_NAME: serverName,
           LIVEKIT_AS_REGISTRATION_FILE: `${lkJwtMountpoint}/${lkJwtRegistrationName}`,
+          // Federation-relayed callers need no SFU of their own to publish.
+          LIVEKIT_REMOTE_CAN_PUBLISH_HOMESERVERS: '*',
           LIVEKIT_CS_API_URL_OVERRIDES: `${serverName}=http://127.0.0.1:${homeserverPort}`,
           LIVEKIT_LOG_LEVEL: rtcLogLevel,
         },
