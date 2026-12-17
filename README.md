@@ -175,6 +175,8 @@ Synapse answers the MSC4195 LiveKit token endpoints itself only when no appservi
 
 Install generates a Synapse configuration under a **placeholder server name** and raises a `critical` task to replace it. The task comes back whenever the chosen name is not one of the Homeserver interface's domains, and keeps Synapse from starting until that same domain is added back. The placeholder is also the marker for "this homeserver has never been claimed", which is what the import action checks.
 
+An existing homeserver named `startos.internal` can still start while that bridge address is enabled. That name is not eligible for setup or import and does not support public Matrix discovery or federation.
+
 Two mutually exclusive paths from there, and **both are only available before the first start**:
 
 1. **Set Server Address/URL** — claim a fresh homeserver under the domain you will run it on, then complete the critical Set Admin Password task it raises.
@@ -190,7 +192,7 @@ Fifteen actions in five groups.
 
 Both run only while the service is stopped, and both are effectively one-time.
 
-- **Set Server Address/URL** is hidden — its task is what surfaces it. It offers the Homeserver interface's domains and writes the server name and public base URL. The form preselects no address, so the permanent name is always a deliberate choice. Once a name is set it accepts only that name, fails on any other, and its warning names the server.
+- **Set Server Address/URL** is hidden — its task is what surfaces it. It offers the domains added to the Homeserver interface, never the bridge name `startos.internal`, and writes the server name and public base URL. The form preselects no address, so the permanent name is always a deliberate choice. Once a name is set it accepts only that name, fails on any other, and its warning names the server.
 - **Import Existing Homeserver** adopts a staged homeserver: its configuration, signing key, database and media. **It cannot be undone**, and it replaces the empty homeserver created at install.
   - **Staging happens on the volume, by you**, before running it — the action reads what it finds under `import/`.
   - **The media store is rsynced to its final home rather than staged twice**, because it is far too large to copy through a staging directory.

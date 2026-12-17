@@ -1,4 +1,4 @@
-import { T } from '@start9labs/start-sdk'
+import { T, utils } from '@start9labs/start-sdk'
 import { storeJson } from './fileModels/store.json'
 import { i18n } from './i18n'
 import { sdk } from './sdk'
@@ -130,17 +130,24 @@ async function publishInterfaces(
   return [...receipts, rtcMediaReceipt]
 }
 
-/** The domains the user has added to the Homeserver interface. */
-export const homeserverHostnames = (effects: T.Effects) =>
+const readHomeserverDomains = <A>(
+  effects: T.Effects,
+  read: (domains: utils.Filled | undefined) => A,
+) =>
   sdk.host.getOwn(effects, homeserverHostId, (host) => {
-    const iface =
-      host &&
-      Object.values(host.bindings)
-        .flatMap((b) => Object.values(b.interfaces))
-        .find((i) => i.id === homeserverInterfaceId)
-    return iface
-      ? iface.addressInfo
-          .filter({ kind: 'domain' })
-          .hostnames.map((h) => h.hostname)
-      : []
+    const iface = host?.bindings[nginxPort]?.interfaces[homeserverInterfaceId]
+    return read(iface?.addressInfo.filter({ kind: 'domain' }))
   })
+
+/** Enabled, non-bridge domains eligible for a new Matrix server name. */
+export const homeserverHostnames = (effects: T.Effects) =>
+  readHomeserverDomains(effects, (domains) =>
+    (domains?.nonLocal.hostnames ?? []).map((h) => h.hostname),
+  )
+
+/** For persisted identities, including bridge names allowed by older releases. */
+export const isHomeserverNameBound = (effects: T.Effects, name: string) =>
+  readHomeserverDomains(
+    effects,
+    (domains) => domains?.hostnames.some((h) => h.hostname === name) ?? false,
+  )
