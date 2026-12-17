@@ -69,6 +69,13 @@ export const setServerName = sdk.Action.withInput(
       )
     }
 
+    const hostnames = await homeserverHostnames(effects).once()
+    if (!hostnames.includes(input.server_name)) {
+      throw new Error(
+        i18n('Choose a domain enabled on the Homeserver interface.'),
+      )
+    }
+
     await homeserverYaml.merge(effects, {
       server_name: input.server_name,
       public_baseurl: `https://${input.server_name}`,

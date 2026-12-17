@@ -1,13 +1,11 @@
 import { serverName, setServerName } from '../actions/setup/setServerName'
 import { i18n } from '../i18n'
-import { homeserverHostnames } from '../interfaces'
+import { isHomeserverNameBound } from '../interfaces'
 import { sdk } from '../sdk'
 
 export const watchServerName = sdk.setupOnInit(async (effects) => {
   const name = await serverName.const(effects)
-  const hostnames = (await homeserverHostnames(effects).const()) ?? []
-
-  if (name && hostnames.includes(name)) {
+  if (name && (await isHomeserverNameBound(effects, name).const())) {
     await sdk.action.clearTask(effects, `synapse:${setServerName.id}`)
     return
   }
